@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Peta Rute Transportasi Palembang</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="map"></div>
+  <div id="panel">
+    <h1>Cari Rute</h1>
+    <div class="field">
+      <input id="origin-input" type="text" placeholder="Titik asal (atau klik di peta)" />
+      <button id="origin-search">Cari</button>
+    </div>
+    <div class="field">
+      <input id="destination-input" type="text" placeholder="Titik tujuan (atau klik di peta)" />
+      <button id="destination-search">Cari</button>
+    </div>
+    <button id="search-route" class="primary">Cari Rute</button>
+    <div id="message" class="hidden"></div>
+    <div id="results"></div>
+  </div>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
