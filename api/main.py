@@ -3,8 +3,9 @@
 import logging
 import os
 from contextlib import asynccontextmanager
-from typing import Optional
+from typing import List, Optional
 
+import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import create_engine
@@ -12,10 +13,33 @@ from sqlalchemy.orm import Session
 
 from core.dijkstra import Edge
 from core.integration import TransportIntegrationSystem
+from core.models import Stop
+from data.graph_builder import haversine_km
 from db.loader import load_graph
 from db.models import RecommendationHistoryModel, RouteModel, StopModel
 
 logger = logging.getLogger(__name__)
+
+NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
+NOMINATIM_USER_AGENT = "PalembangTransportPoC/1.0 (TKT-3 research PoC, Universitas Sriwijaya)"
+
+
+def _geocode_via_nominatim(query: str) -> Optional[dict]:
+    """Look up a free-text place name via OSM Nominatim, returning the top match or None."""
+    response = httpx.get(
+        NOMINATIM_URL,
+        params={"q": f"{query}, Palembang, Indonesia", "format": "json", "limit": 1},
+        headers={"User-Agent": NOMINATIM_USER_AGENT},
+        timeout=5.0,
+    )
+    response.raise_for_status()
+    results = response.json()
+    return results[0] if results else None
+
+
+def _nearest_stop(lat: float, lon: float, stops: List[Stop]) -> Stop:
+    """Return the stop with the smallest haversine distance to (lat, lon)."""
+    return min(stops, key=lambda stop: haversine_km(lat, lon, stop.lat, stop.lon))
 
 
 @asynccontextmanager
@@ -79,6 +103,27 @@ def list_stops(request: Request, route: Optional[str] = None, mode: Optional[str
         }
         for stop in stops
     ]
+
+
+@app.get("/geocode")
+def geocode(request: Request, q: str):
+    """Resolve a free-text place name to the nearest transit stop via OSM Nominatim."""
+    try:
+        result = _geocode_via_nominatim(q)
+    except httpx.HTTPError:
+        raise HTTPException(status_code=502, detail="Geocoding service unavailable")
+
+    if result is None:
+        return {"stop_id": None}
+
+    lat, lon = float(result["lat"]), float(result["lon"])
+    nearest = _nearest_stop(lat, lon, request.app.state.stops)
+
+    return {
+        "stop_id": nearest.stop_id,
+        "name": nearest.name,
+        "distance_km": round(haversine_km(lat, lon, nearest.lat, nearest.lon), 3),
+    }
 
 
 @app.get("/recommendations")
