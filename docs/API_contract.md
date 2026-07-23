@@ -1,0 +1,116 @@
+# API Contract — FastAPI Service
+
+Base URL (local Docker): `http://localhost:8000`
+
+## `GET /health`
+
+Liveness check.
+
+**200**
+```json
+{"status": "ok"}
+```
+
+## `GET /routes`
+
+List all corridors (for clients to know what modes/routes exist).
+
+**200**
+```json
+[
+  {"id": 1, "name": "Feeder Koridor 1", "mode": "Angkot"},
+  {"id": 11, "name": "LRT Sumsel", "mode": "LRT"}
+]
+```
+
+## `GET /stops`
+
+List stops, for clients to pick valid `origin`/`destination`.
+
+**Query params:** `route` (optional, filter by route name), `mode` (optional, `LRT`|`Angkot`|`BRT`)
+
+**200**
+```json
+[
+  {
+    "stop_id": "Feeder_Koridor_1_1",
+    "name": "Talang Kelapa ATS (Up Point)",
+    "route": "Feeder Koridor 1",
+    "mode": "Angkot",
+    "lat": -2.94493176,
+    "lon": 104.6871163
+  }
+]
+```
+
+## `GET /recommendations`
+
+Core endpoint — wraps `TransportIntegrationSystem.get_recommendations()`.
+
+**Query params:**
+
+| Param | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `origin` | string | yes | — | must be a valid `stop_id` |
+| `destination` | string | yes | — | must be a valid `stop_id` |
+| `k` | int | no | 3 | number of alternative routes |
+| `w_time` | float | no | 1.0 | Dijkstra weight — time |
+| `w_cost` | float | no | 0.5 | Dijkstra weight — cost |
+| `w_transfer` | float | no | 5.0 | Dijkstra weight — transfer penalty |
+
+Customizable weights map directly to the "time-conscious / budget-conscious / accessibility-focused" presets described in prompt §3 — clients pass their own values instead of the API hardcoding named presets.
+
+**200 — success** (route(s) found)
+```json
+{
+  "status": "success",
+  "origin": "Feeder_Koridor_1_1",
+  "destination": "LRT_Sumsel_9",
+  "recommendations": [
+    {
+      "ranking": 1,
+      "route_id": "R1",
+      "origin": "Feeder_Koridor_1_1",
+      "destination": "LRT_Sumsel_9",
+      "total_time": 42.3,
+      "total_cost": 8000,
+      "transfers": 1,
+      "mode_sequence": ["Angkot", "LRT"],
+      "comfort_level": 3.4,
+      "accessibility": 3.5,
+      "recommended_mode": "LRT",
+      "mode_probabilities": {
+        "LRT": 0.52,
+        "Angkot": 0.11,
+        "Kendaraan_Pribadi": 0.37
+      },
+      "confidence": 0.52,
+      "score": 0.14
+    }
+  ]
+}
+```
+
+**200 — no route found** (valid stop IDs, but disconnected in the graph)
+```json
+{
+  "status": "error",
+  "message": "No routes available between origin and destination",
+  "recommendations": []
+}
+```
+Kept as HTTP 200 deliberately: the request itself was well-formed, "no path exists" is a legitimate business outcome, not a client error (matches prompt §5 Case 1 response shape exactly).
+
+**400 — invalid stop id**
+```json
+{"detail": "Unknown stop_id: 'not_a_real_stop'"}
+```
+(FastAPI's standard validation-error shape — this *is* a client error: they asked for a stop that doesn't exist.)
+
+**422** — missing/malformed query params (FastAPI default, e.g. `k` not an int).
+
+## Notes
+
+- Every successful `/recommendations` call (both `status: success` and `status: error`) is persisted to `recommendation_history` (see `db_design.md`) — origin, destination, k, weights, and the full response body.
+- No auth in Phase 1 (see `system_architecture.md` §7 Non-Goals).
+- `mode_probabilities` always has exactly 3 keys (`LRT`, `Angkot`, `Kendaraan_Pribadi`) regardless of which real transit modes the route actually used — this is inherited from the fixed 3-alternative MNL choice set in the original research spec (see `rule.md` §4).

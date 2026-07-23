@@ -1,0 +1,191 @@
+"""Dijkstra shortest-path search over a multimodal transit graph."""
+
+import heapq
+from dataclasses import dataclass
+from typing import Dict, Iterable, List, Optional
+
+
+@dataclass
+class Edge:
+    """A directed connection between two stops."""
+
+    from_stop: str
+    to_stop: str
+    mode: str
+    route: str
+    distance_km: float
+    time_minutes: float
+    cost_rp: float
+    comfort_level: float
+    accessibility_level: float
+
+
+@dataclass
+class Route:
+    """A complete journey from origin to destination."""
+
+    path: List[str]
+    mode_sequence: List[str]
+    total_time: float
+    total_cost: float
+    total_distance_km: float
+    transfers: int
+    comfort_level: float
+    accessibility: float
+    weight: float
+
+
+def calculate_weight(
+    time_minutes: float,
+    cost_rp: float,
+    transfers: int,
+    w_time: float = 1.0,
+    w_cost: float = 0.5,
+    w_transfer: float = 5.0,
+) -> float:
+    """Dijkstra weight: time (hours) + cost (thousands of Rp) + transfer penalty."""
+    time_norm = time_minutes / 60
+    cost_norm = cost_rp / 1000
+    return time_norm * w_time + cost_norm * w_cost + transfers * w_transfer
+
+
+def _count_transfers(mode_sequence: List[str]) -> int:
+    if len(mode_sequence) < 2:
+        return 0
+    return sum(1 for a, b in zip(mode_sequence, mode_sequence[1:]) if a != b)
+
+
+class DijkstraRouteSearch:
+    """Finds optimal routes over a graph built from a list of Edge objects."""
+
+    def __init__(
+        self,
+        edges: List[Edge],
+        w_time: float = 1.0,
+        w_cost: float = 0.5,
+        w_transfer: float = 5.0,
+        stop_ids: Optional[Iterable[str]] = None,
+    ):
+        """`stop_ids`, if given, are all known stops in the network — not
+        just ones that appear in `edges`. Without it, a stop with zero edges
+        (e.g. isolated in a small fixture) is indistinguishable from an
+        unknown/invalid stop_id and incorrectly raises ValueError instead of
+        being treated as unreachable (returns None)."""
+        self.w_time = w_time
+        self.w_cost = w_cost
+        self.w_transfer = w_transfer
+        self.graph: Dict[str, List[Edge]] = {}
+        for edge in edges:
+            self.graph.setdefault(edge.from_stop, []).append(edge)
+            self.graph.setdefault(edge.to_stop, [])
+        for stop_id in stop_ids or []:
+            self.graph.setdefault(stop_id, [])
+
+    def find_shortest_path(self, origin: str, destination: str) -> Optional[Route]:
+        """Cheapest route by `calculate_weight` (time+cost+transfer penalty).
+        Returns None if origin and destination are disconnected. Raises
+        ValueError if either stop is not in the graph."""
+        return self._search(self.graph, origin, destination)
+
+    def find_k_shortest_paths(self, origin: str, destination: str, k: int = 3) -> List[Route]:
+        """PoC k-shortest-paths: find the best route, remove its edges, repeat."""
+        working_graph = {node: list(node_edges) for node, node_edges in self.graph.items()}
+        routes: List[Route] = []
+
+        for _ in range(k):
+            route = self._search(working_graph, origin, destination)
+            if route is None:
+                break
+            routes.append(route)
+            if len(route.path) < 2:
+                # self-loop (origin == destination): no edges to remove, so
+                # searching again would just return the same route forever.
+                break
+            for a, b in zip(route.path, route.path[1:]):
+                working_graph[a] = [e for e in working_graph[a] if e.to_stop != b]
+
+        return routes
+
+    def _search(self, graph: Dict[str, List[Edge]], origin: str, destination: str) -> Optional[Route]:
+        if origin not in graph:
+            raise ValueError(f"Unknown origin stop: {origin!r}")
+        if destination not in graph:
+            raise ValueError(f"Unknown destination stop: {destination!r}")
+
+        if origin == destination:
+            return Route(
+                path=[origin],
+                mode_sequence=[],
+                total_time=0,
+                total_cost=0,
+                total_distance_km=0,
+                transfers=0,
+                comfort_level=0,
+                accessibility=0,
+                weight=0,
+            )
+
+        # queue item: (weight, node, path, modes, total_time, total_cost, total_distance, comfort_sum, access_sum)
+        priority_queue = [(0.0, origin, [origin], [], 0.0, 0.0, 0.0, 0.0, 0.0)]
+        visited = set()
+
+        while priority_queue:
+            (
+                weight,
+                node,
+                path,
+                modes,
+                total_time,
+                total_cost,
+                total_distance,
+                comfort_sum,
+                access_sum,
+            ) = heapq.heappop(priority_queue)
+
+            if node in visited:
+                continue
+            visited.add(node)
+
+            if node == destination:
+                segments = len(modes)
+                return Route(
+                    path=path,
+                    mode_sequence=modes,
+                    total_time=total_time,
+                    total_cost=total_cost,
+                    total_distance_km=total_distance,
+                    transfers=_count_transfers(modes),
+                    comfort_level=comfort_sum / segments if segments else 0,
+                    accessibility=access_sum / segments if segments else 0,
+                    weight=weight,
+                )
+
+            for edge in graph.get(node, []):
+                if edge.to_stop in visited:
+                    continue
+                new_modes = modes + [edge.mode]
+                added_transfer = _count_transfers(new_modes) - _count_transfers(modes)
+                edge_weight = calculate_weight(
+                    edge.time_minutes,
+                    edge.cost_rp,
+                    added_transfer,
+                    self.w_time,
+                    self.w_cost,
+                    self.w_transfer,
+                )
+                heapq.heappush(
+                    priority_queue,
+                    (
+                        weight + edge_weight,
+                        edge.to_stop,
+                        path + [edge.to_stop],
+                        new_modes,
+                        total_time + edge.time_minutes,
+                        total_cost + edge.cost_rp,
+                        total_distance + edge.distance_km,
+                        comfort_sum + edge.comfort_level,
+                        access_sum + edge.accessibility_level,
+                    ),
+                )
+
+        return None

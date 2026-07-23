@@ -1,0 +1,144 @@
+"""FastAPI service wrapping TransportIntegrationSystem — see docs/API_contract.md."""
+
+import logging
+import os
+from contextlib import asynccontextmanager
+from typing import Optional
+
+from fastapi import FastAPI, HTTPException, Request
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+from core.dijkstra import Edge
+from core.integration import TransportIntegrationSystem
+from db.loader import load_graph
+from db.models import RecommendationHistoryModel, RouteModel, StopModel
+
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    engine = create_engine(os.environ["DATABASE_URL"])
+    with Session(engine) as session:
+        stops, edges = load_graph(session)
+        stop_pk_by_external_id = {
+            row.external_stop_id: row.id for row in session.query(StopModel).all()
+        }
+
+    app.state.engine = engine
+    app.state.stops = stops
+    app.state.edges = edges
+    app.state.stop_by_id = {stop.stop_id: stop for stop in stops}
+    app.state.stop_pk_by_external_id = stop_pk_by_external_id
+
+    yield
+
+
+app = FastAPI(title="Palembang Multimodal Transport PoC", lifespan=lifespan)
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
+
+@app.get("/routes")
+def list_routes(request: Request):
+    with Session(request.app.state.engine) as session:
+        return [
+            {"id": route.id, "name": route.name, "mode": route.mode}
+            for route in session.query(RouteModel).all()
+        ]
+
+
+@app.get("/stops")
+def list_stops(request: Request, route: Optional[str] = None, mode: Optional[str] = None):
+    stops = request.app.state.stops
+    if route is not None:
+        stops = [stop for stop in stops if stop.route == route]
+    if mode is not None:
+        stops = [stop for stop in stops if stop.mode == mode]
+
+    return [
+        {
+            "stop_id": stop.stop_id,
+            "name": stop.name,
+            "route": stop.route,
+            "mode": stop.mode,
+            "lat": stop.lat,
+            "lon": stop.lon,
+        }
+        for stop in stops
+    ]
+
+
+@app.get("/recommendations")
+def get_recommendations(
+    request: Request,
+    origin: str,
+    destination: str,
+    k: int = 3,
+    w_time: float = 1.0,
+    w_cost: float = 0.5,
+    w_transfer: float = 5.0,
+):
+    stop_by_id = request.app.state.stop_by_id
+    if origin not in stop_by_id:
+        raise HTTPException(status_code=400, detail=f"Unknown stop_id: {origin!r}")
+    if destination not in stop_by_id:
+        raise HTTPException(status_code=400, detail=f"Unknown stop_id: {destination!r}")
+
+    edges: list[Edge] = request.app.state.edges
+    system = TransportIntegrationSystem(
+        edges, w_time=w_time, w_cost=w_cost, w_transfer=w_transfer, stop_ids=stop_by_id.keys()
+    )
+    recommendations = system.get_recommendations(origin, destination, k=k)
+
+    if recommendations:
+        body = {
+            "status": "success",
+            "origin": origin,
+            "destination": destination,
+            "recommendations": [vars(rec) for rec in recommendations],
+        }
+    else:
+        body = {
+            "status": "error",
+            "message": "No routes available between origin and destination",
+            "recommendations": [],
+        }
+
+    try:
+        _persist_history(request.app.state, origin, destination, k, w_time, w_cost, w_transfer, body)
+    except Exception:
+        # History logging is a side-effect, not the primary deliverable — a
+        # DB write failure here must not turn an already-computed, valid
+        # recommendation into a 500 for the client.
+        logger.exception("Failed to persist recommendation_history")
+
+    return body
+
+
+def _persist_history(
+    state,
+    origin: str,
+    destination: str,
+    k: int,
+    w_time: float,
+    w_cost: float,
+    w_transfer: float,
+    response: dict,
+) -> None:
+    stop_pk_by_external_id = state.stop_pk_by_external_id
+    with Session(state.engine) as session:
+        session.add(
+            RecommendationHistoryModel(
+                origin_stop_id=stop_pk_by_external_id[origin],
+                destination_stop_id=stop_pk_by_external_id[destination],
+                k=k,
+                weights={"w_time": w_time, "w_cost": w_cost, "w_transfer": w_transfer},
+                response=response,
+            )
+        )
+        session.commit()

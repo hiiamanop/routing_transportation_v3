@@ -1,0 +1,42 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: transport
+      POSTGRES_USER: transport
+      POSTGRES_PASSWORD: transport
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U transport"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  seeder:
+    build: .
+    command: python -m data.seed
+    environment:
+      DATABASE_URL: postgresql+psycopg2://transport:transport@postgres:5432/transport
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./dataset:/app/dataset:ro
+    restart: "no"
+
+  api:
+    build: .
+    command: uvicorn api.main:app --host 0.0.0.0 --port 8000
+    environment:
+      DATABASE_URL: postgresql+psycopg2://transport:transport@postgres:5432/transport
+    depends_on:
+      postgres:
+        condition: service_healthy
+      seeder:
+        condition: service_completed_successfully
+    ports:
+      - "8000:8000"
+
+volumes:
+  pgdata:
