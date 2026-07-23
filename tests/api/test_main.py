@@ -53,6 +53,13 @@ def test_health(client):
     assert response.json() == {"status": "ok"}
 
 
+def test_cors_header_present_for_cross_origin_request(client):
+    test_client, _ = client
+    response = test_client.get("/health", headers={"Origin": "http://localhost:8080"})
+
+    assert response.headers.get("access-control-allow-origin") == "*"
+
+
 def test_list_routes(client):
     test_client, _ = client
     response = test_client.get("/routes")
