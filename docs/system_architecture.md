@@ -33,6 +33,13 @@
                      │   api/main.py (FastAPI)       │
                      │   GET /stops /routes           │
                      │   GET /recommendations         │
+                     │   GET /geocode                 │
+                     └──────────────┬──────────────┘
+                                    │ CORS + REST
+                                    ▼
+                     ┌─────────────────────────────┐
+                     │   web/ (nginx, static files)  │
+                     │   Leaflet + OSM basemap       │
                      └─────────────────────────────┘
 ```
 
@@ -51,6 +58,7 @@
 | `db/loader.py` | Reads DB rows → in-memory `Stop`/`Edge` objects consumed by `core/`. Used by the API at startup. | `db/models.py` |
 | `api/main.py` | FastAPI app. Loads graph from DB once at startup (module-level singleton), exposes endpoints, writes to `recommendation_history` per request. | `db/loader.py`, `core/integration.py` |
 | `cli/main.py` | Runs the 3 test queries directly against `core/` (reads DB or, for a fully offline demo, calls `graph_builder` directly) — mirrors the original PoC spec's `main.py`. | `core/integration.py`, `data/graph_builder.py` |
+| `web/` | Static Leaflet GUI: map of all stops, place-name search (via `/geocode`), draws `/recommendations` results as polylines. No build step. | `nginx:alpine`, calls `api/main.py` over CORS |
 
 ## 3. Data Flow
 
@@ -95,6 +103,12 @@ services:
       postgres: {condition: service_healthy}
       seeder: {condition: service_completed_successfully}
     ports: ["8000:8000"]
+
+  web:
+    image: nginx:alpine
+    volumes: ["./web:/usr/share/nginx/html:ro"]
+    ports: ["8080:80"]
+    depends_on: [api]
 ```
 
 Operator flow: `docker compose up postgres seeder` (waits for seeder to finish) → `docker compose up api`. Or simply `docker compose up` since `api`'s `depends_on: seeder: service_completed_successfully` makes Compose run the seeder first automatically on a single `up`.

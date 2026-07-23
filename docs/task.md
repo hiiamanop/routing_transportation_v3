@@ -56,3 +56,11 @@
 - [ ] README.md — cara jalanin (`docker compose up`, contoh `curl` ke `/recommendations`, cara jalanin CLI & test).
 - [x] Jalankan seluruh test suite (`pytest`) — hijau semua sebelum dianggap selesai. **57/57 passed.**
 - [x] Cross-check kriteria sukses di `PRD.md` §5: sistem jalan tanpa error di graph riil 402-node ✓, 3 test query representatif ✓, Dijkstra & MNL tervalidasi manual ✓, edge case tertangani ✓, latency `/recommendations` live ~12ms (target <500ms) ✓, `docker compose up` satu perintah dari nol ✓.
+
+## 8. GUI
+
+- [ ] `core/integration.py` — `Recommendation.path` exposes the stop_id sequence for drawing routes.
+- [ ] `api/main.py` — CORS enabled; `GET /geocode` proxies Nominatim server-side, snaps to nearest stop.
+- [ ] `web/` — Leaflet map, stop markers, place-name search, route polylines + ranked results panel.
+- [ ] `docker-compose.yml` — `web` service (nginx) serving `web/` on `:8080`.
+- [ ] Live verification: `docker compose up --build` → GUI reachable at `http://localhost:8080`, search a real Palembang place name, click a stop, request a route, confirm polylines + results render.

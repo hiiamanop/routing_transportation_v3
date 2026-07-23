@@ -43,6 +43,27 @@ List stops, for clients to pick valid `origin`/`destination`.
 ]
 ```
 
+## `GET /geocode`
+
+Proxies OSM Nominatim server-side and snaps the top result to the nearest real stop — used by the GUI's place-name search (`web/app.js`). Clients never call Nominatim directly.
+
+**Query params:** `q` (required, free-text place name, e.g. `"Pasar 16 Ilir"`)
+
+**200 — match found**
+```json
+{"stop_id": "LRT_Sumsel_5", "name": "Stasiun LRT Pasar 16 Ilir", "distance_km": 0.042}
+```
+
+**200 — no match**
+```json
+{"stop_id": null}
+```
+
+**502 — Nominatim unreachable/timeout**
+```json
+{"detail": "Geocoding service unavailable"}
+```
+
 ## `GET /recommendations`
 
 Core endpoint — wraps `TransportIntegrationSystem.get_recommendations()`.
