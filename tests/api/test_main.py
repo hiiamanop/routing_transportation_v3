@@ -50,6 +50,28 @@ def test_recommendations_success(client):
     assert body["recommendations"][0]["ranking"] == 1
 
 
+def test_recommendations_includes_legs(client):
+    test_client, _ = client
+    response = test_client.get(
+        "/recommendations",
+        params={"origin": "Feeder_Koridor_1_1", "destination": "Feeder_Koridor_1_2", "k": 1},
+    )
+
+    assert response.status_code == 200
+    legs = response.json()["recommendations"][0]["legs"]
+    assert legs == [
+        {
+            "mode": "Angkot",
+            "route": "Feeder Koridor 1",
+            "from_stop": "Feeder_Koridor_1_1",
+            "to_stop": "Feeder_Koridor_1_2",
+            "distance_km": 1.0,
+            "time_minutes": 5.0,
+            "cost_rp": 5000,
+        }
+    ]
+
+
 def test_recommendations_no_route_returns_200_with_error_status(client):
     test_client, _ = client
     response = test_client.get(

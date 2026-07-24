@@ -39,6 +39,27 @@ def _geocode_via_nominatim(query: str) -> Optional[dict]:
     return results[0] if results else None
 
 
+NOMINATIM_SUGGEST_LIMIT = 5
+
+
+@lru_cache(maxsize=512)
+def _geocode_suggestions_via_nominatim(query: str) -> list:
+    """Look up up to NOMINATIM_SUGGEST_LIMIT candidate places via OSM
+    Nominatim, for a live search-as-you-type dropdown."""
+    response = httpx.get(
+        NOMINATIM_URL,
+        params={
+            "q": f"{query}, Palembang, Indonesia",
+            "format": "json",
+            "limit": NOMINATIM_SUGGEST_LIMIT,
+        },
+        headers={"User-Agent": NOMINATIM_USER_AGENT},
+        timeout=5.0,
+    )
+    response.raise_for_status()
+    return response.json()
+
+
 def _nearest_stop(lat: float, lon: float, stops: List[Stop]) -> Stop:
     """Return the stop with the smallest haversine distance to (lat, lon)."""
     return min(stops, key=lambda stop: haversine_km(lat, lon, stop.lat, stop.lon))
@@ -120,6 +141,34 @@ def geocode(request: Request, q: str):
 
     nearest = _nearest_stop(lat, lon, request.app.state.stops)
 
+    return {
+        "stop_id": nearest.stop_id,
+        "name": nearest.name,
+        "distance_km": round(haversine_km(lat, lon, nearest.lat, nearest.lon), 3),
+    }
+
+
+@app.get("/geocode/suggest")
+def geocode_suggest(q: str):
+    """Return up to 5 raw place candidates from OSM Nominatim, for a live
+    search-as-you-type dropdown. No nearest-stop resolution here — kept
+    cheap since this fires on every debounced keystroke."""
+    try:
+        results = _geocode_suggestions_via_nominatim(q)
+        return [
+            {"display_name": result["display_name"], "lat": float(result["lat"]), "lon": float(result["lon"])}
+            for result in results
+        ]
+    except (httpx.HTTPError, KeyError, ValueError, TypeError):
+        raise HTTPException(status_code=502, detail="Geocoding service unavailable")
+
+
+@app.get("/geocode/resolve")
+def geocode_resolve(request: Request, lat: float, lon: float):
+    """Resolve a chosen lat/lon (from a /geocode/suggest pick) to the
+    nearest transit stop. No Nominatim call — the frontend already has
+    coordinates from the suggestion the user clicked."""
+    nearest = _nearest_stop(lat, lon, request.app.state.stops)
     return {
         "stop_id": nearest.stop_id,
         "name": nearest.name,

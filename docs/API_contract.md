@@ -66,6 +66,43 @@ Proxies OSM Nominatim server-side and snaps the top result to the nearest real s
 {"detail": "Geocoding service unavailable"}
 ```
 
+## `GET /geocode/suggest`
+
+Returns raw place candidates from OSM Nominatim for a live search-as-you-type dropdown (`web/app.js`, debounced ~400ms client-side). No nearest-stop resolution — that happens in `/geocode/resolve` once the user picks a suggestion.
+
+**Query params:** `q` (required, free-text place name)
+
+**200 — candidates found**
+```json
+[
+  {"display_name": "Talang Kelapa, Palembang, Indonesia", "lat": -2.9, "lon": 104.7},
+  {"display_name": "Talang Kelapa ATS, Palembang, Indonesia", "lat": -2.91, "lon": 104.71}
+]
+```
+
+**200 — no candidates**
+```json
+[]
+```
+
+**502 — Nominatim unreachable/timeout**
+```json
+{"detail": "Geocoding service unavailable"}
+```
+
+## `GET /geocode/resolve`
+
+Resolves a chosen lat/lon (from a `/geocode/suggest` pick) to the nearest real transit stop. No Nominatim call — coordinates already came from the client's chosen suggestion.
+
+**Query params:** `lat` (required, float), `lon` (required, float)
+
+**200**
+```json
+{"stop_id": "LRT_Sumsel_5", "name": "Stasiun LRT Pasar 16 Ilir", "distance_km": 0.042}
+```
+
+**422** — missing/malformed `lat`/`lon` (FastAPI default validation error).
+
 ## `GET /recommendations`
 
 Core endpoint — wraps `TransportIntegrationSystem.get_recommendations()`.
@@ -99,6 +136,26 @@ Customizable weights map directly to the "time-conscious / budget-conscious / ac
       "total_cost": 8000,
       "transfers": 1,
       "mode_sequence": ["Angkot", "LRT"],
+      "legs": [
+        {
+          "mode": "Angkot",
+          "route": "Feeder Koridor 1",
+          "from_stop": "Feeder_Koridor_1_1",
+          "to_stop": "Feeder_Koridor_1_8",
+          "distance_km": 3.1,
+          "time_minutes": 14.0,
+          "cost_rp": 5000
+        },
+        {
+          "mode": "LRT",
+          "route": "LRT Sumsel",
+          "from_stop": "LRT_Sumsel_2",
+          "to_stop": "LRT_Sumsel_9",
+          "distance_km": 6.4,
+          "time_minutes": 28.3,
+          "cost_rp": 3000
+        }
+      ],
       "comfort_level": 3.4,
       "accessibility": 3.5,
       "recommended_mode": "LRT",
