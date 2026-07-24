@@ -32,6 +32,8 @@ L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
 let stopsById = {};
 let originId = null;
 let destinationId = null;
+let originPoint = null;
+let destinationPoint = null;
 let routeLayers = [];
 let lastRecommendations = [];
 let suggestionRequestId = { origin: 0, destination: 0 };
@@ -58,12 +60,15 @@ function swapOriginDestination() {
   const originInput = document.getElementById("origin-input");
   const destinationInput = document.getElementById("destination-input");
   [originId, destinationId] = [destinationId, originId];
+  [originPoint, destinationPoint] = [destinationPoint, originPoint];
   [originInput.value, destinationInput.value] = [destinationInput.value, originInput.value];
 }
 
 function resetTrip() {
   originId = null;
   destinationId = null;
+  originPoint = null;
+  destinationPoint = null;
   document.getElementById("origin-input").value = "";
   document.getElementById("destination-input").value = "";
   document.getElementById("origin-suggestions").classList.add("hidden");
@@ -138,8 +143,10 @@ async function selectSuggestion(place, targetField) {
   input.value = stop.name;
   if (targetField === "origin") {
     originId = result.stop_id;
+    originPoint = { lat: place.lat, lon: place.lon };
   } else {
     destinationId = result.stop_id;
+    destinationPoint = { lat: place.lat, lon: place.lon };
   }
   map.panTo([stop.lat, stop.lon]);
 }
@@ -153,28 +160,26 @@ function clearRoutes() {
 }
 
 function drawLegPolyline(leg, isActive) {
-  const from = stopsById[leg.from_stop];
-  const to = stopsById[leg.to_stop];
+  const latlngs =
+    leg.geometry && leg.geometry.length > 0
+      ? leg.geometry
+      : [
+          [leg.from_lat, leg.from_lon],
+          [leg.to_lat, leg.to_lon],
+        ];
   const color = MODE_COLORS[leg.mode] || "#6b7280";
-  const polyline = L.polyline(
-    [
-      [from.lat, from.lon],
-      [to.lat, to.lon],
-    ],
-    {
-      color,
-      weight: isActive ? ACTIVE_WEIGHT : INACTIVE_WEIGHT,
-      opacity: isActive ? 1 : INACTIVE_OPACITY,
-      dashArray: leg.mode === "Walking" ? "4 8" : null,
-      lineCap: "round",
-      lineJoin: "round",
-    }
-  ).addTo(map);
+  const polyline = L.polyline(latlngs, {
+    color,
+    weight: isActive ? ACTIVE_WEIGHT : INACTIVE_WEIGHT,
+    opacity: isActive ? 1 : INACTIVE_OPACITY,
+    dashArray: leg.mode === "Walking" ? "4 8" : null,
+    lineCap: "round",
+    lineJoin: "round",
+  }).addTo(map);
   routeLayers.push(polyline);
 }
 
-function drawTransferIcon(stopId, mode) {
-  const stop = stopsById[stopId];
+function drawTransferIcon(lat, lon, mode) {
   const color = MODE_COLORS[mode] || "#6b7280";
   const icon = L.divIcon({
     className: "",
@@ -182,27 +187,28 @@ function drawTransferIcon(stopId, mode) {
     iconSize: [24, 24],
     iconAnchor: [12, 12],
   });
-  routeLayers.push(L.marker([stop.lat, stop.lon], { icon }).addTo(map));
+  routeLayers.push(L.marker([lat, lon], { icon }).addTo(map));
 }
 
-function drawRoutePin(stopId, label, color) {
-  const stop = stopsById[stopId];
+function drawRoutePin(lat, lon, label, color) {
   const icon = L.divIcon({
     className: "",
     html: `<div class="route-pin" style="background:${color}"><span>${label}</span></div>`,
     iconSize: [28, 28],
     iconAnchor: [14, 28],
   });
-  routeLayers.push(L.marker([stop.lat, stop.lon], { icon }).addTo(map));
+  routeLayers.push(L.marker([lat, lon], { icon }).addTo(map));
 }
 
 function drawRoute(rec, isActive) {
   rec.legs.forEach((leg) => drawLegPolyline(leg, isActive));
   if (!isActive) return;
-  drawRoutePin(rec.path[0], "A", "#16a34a");
-  drawRoutePin(rec.path[rec.path.length - 1], "B", "#8B0000");
+  const firstLeg = rec.legs[0];
+  const lastLeg = rec.legs[rec.legs.length - 1];
+  drawRoutePin(firstLeg.from_lat, firstLeg.from_lon, "A", "#16a34a");
+  drawRoutePin(lastLeg.to_lat, lastLeg.to_lon, "B", "#8B0000");
   for (let i = 1; i < rec.legs.length; i++) {
-    drawTransferIcon(rec.legs[i].from_stop, rec.legs[i].mode);
+    drawTransferIcon(rec.legs[i].from_lat, rec.legs[i].from_lon, rec.legs[i].mode);
   }
 }
 
@@ -287,7 +293,13 @@ async function searchRoute() {
   }
   clearRoutes();
 
-  const url = `${API_BASE}/recommendations?origin=${encodeURIComponent(originId)}&destination=${encodeURIComponent(destinationId)}&k=3`;
+  let url = `${API_BASE}/recommendations?origin=${encodeURIComponent(originId)}&destination=${encodeURIComponent(destinationId)}&k=3`;
+  if (originPoint) {
+    url += `&origin_lat=${originPoint.lat}&origin_lon=${originPoint.lon}`;
+  }
+  if (destinationPoint) {
+    url += `&destination_lat=${destinationPoint.lat}&destination_lon=${destinationPoint.lon}`;
+  }
   const response = await fetch(url);
   if (!response.ok) {
     showMessage("Terjadi kesalahan saat mencari rute, coba lagi.");
