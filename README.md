@@ -19,6 +19,8 @@ curl "http://localhost:8000/stops?route=Feeder%20Koridor%201"
 curl "http://localhost:8000/recommendations?origin=Feeder_Koridor_1_1&destination=LRT_Sumsel_9&k=3"
 ```
 
+Buka GUI peta pencarian rute di browser: `http://localhost:8080`
+
 Matikan & bersihkan:
 
 ```bash

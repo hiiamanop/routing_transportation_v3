@@ -1,0 +1,79 @@
+* {
+  box-sizing: border-box;
+  font-family: system-ui, sans-serif;
+}
+
+html, body {
+  margin: 0;
+  height: 100%;
+}
+
+#map {
+  position: absolute;
+  inset: 0;
+}
+
+#panel {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 1000;
+  width: 320px;
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
+  background: white;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  padding: 16px;
+}
+
+#panel h1 {
+  font-size: 18px;
+  margin: 0 0 12px;
+}
+
+.field {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.field input {
+  flex: 1;
+  padding: 6px;
+}
+
+button {
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+button.primary {
+  width: 100%;
+  background: #2563eb;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  padding: 8px;
+  margin-bottom: 12px;
+}
+
+#message {
+  background: #fef2f2;
+  color: #991b1b;
+  padding: 8px;
+  border-radius: 4px;
+  margin-bottom: 12px;
+}
+
+#message.hidden {
+  display: none;
+}
+
+.result-card {
+  border-left: 4px solid #999;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+  background: #f8fafc;
+  font-size: 13px;
+}

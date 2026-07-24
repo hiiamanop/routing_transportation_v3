@@ -69,6 +69,18 @@ def test_no_route_returns_empty_list():
     assert recommendations == []
 
 
+def test_recommendation_includes_stop_path():
+    edges = [
+        make_edge("A", "B", "LRT", 8),
+        make_edge("B", "C", "LRT", 10),
+    ]
+    system = TransportIntegrationSystem(edges)
+
+    rec = system.get_recommendations("A", "C", k=1)[0]
+
+    assert rec.path == ["A", "B", "C"]
+
+
 def test_k_shortest_paths_produce_multiple_ranked_recommendations():
     edges = [
         make_edge("A", "B", "LRT", 5, distance_km=1.0),

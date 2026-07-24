@@ -20,6 +20,7 @@ class Recommendation:
     route_id: str
     origin: str
     destination: str
+    path: List[str]
     total_time: float
     total_cost: float
     transfers: int
@@ -67,6 +68,7 @@ class TransportIntegrationSystem:
                 route_id=f"R{rank}",
                 origin=origin,
                 destination=destination,
+                path=route.path,
                 total_time=route.total_time,
                 total_cost=route.total_cost,
                 transfers=route.transfers,
