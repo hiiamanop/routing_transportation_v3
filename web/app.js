@@ -34,6 +34,7 @@ let originId = null;
 let destinationId = null;
 let routeLayers = [];
 let lastRecommendations = [];
+let suggestionRequestId = { origin: 0, destination: 0 };
 
 function showMessage(text) {
   const el = document.getElementById("message");
@@ -78,6 +79,7 @@ async function fetchSuggestions(query, targetField) {
     dropdown.innerHTML = "";
     return;
   }
+  const requestId = ++suggestionRequestId[targetField];
   let response;
   try {
     response = await fetch(`${API_BASE}/geocode/suggest?q=${encodeURIComponent(query)}`);
@@ -94,6 +96,7 @@ async function fetchSuggestions(query, targetField) {
     return;
   }
   const results = await response.json();
+  if (requestId !== suggestionRequestId[targetField]) return;
   renderSuggestions(results, targetField);
 }
 
