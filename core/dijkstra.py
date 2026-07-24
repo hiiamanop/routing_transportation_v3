@@ -21,6 +21,20 @@ class Edge:
 
 
 @dataclass
+class Leg:
+    """A single contiguous ride on one mode/route — see docs/rule.md §3 for
+    why cost is charged once per leg (boarding), not once per hop."""
+
+    mode: str
+    route: str
+    from_stop: str
+    to_stop: str
+    distance_km: float
+    time_minutes: float
+    cost_rp: float
+
+
+@dataclass
 class Route:
     """A complete journey from origin to destination."""
 
@@ -33,6 +47,7 @@ class Route:
     comfort_level: float
     accessibility: float
     weight: float
+    legs: List[Leg]
 
 
 def calculate_weight(
@@ -53,6 +68,40 @@ def _count_transfers(mode_sequence: List[str]) -> int:
     if len(mode_sequence) < 2:
         return 0
     return sum(1 for a, b in zip(mode_sequence, mode_sequence[1:]) if a != b)
+
+
+def _find_edge(graph: Dict[str, List[Edge]], from_stop: str, to_stop: str, mode: str) -> Edge:
+    for edge in graph[from_stop]:
+        if edge.to_stop == to_stop and edge.mode == mode:
+            return edge
+    raise ValueError(f"No edge found for {from_stop!r} -> {to_stop!r} via {mode!r}")
+
+
+def _build_legs(path: List[str], modes: List[str], graph: Dict[str, List[Edge]]) -> List[Leg]:
+    """Group the hop-by-hop path/modes into per-leg summaries — one leg per
+    contiguous run of the same mode. A route change always crosses a
+    generated Walking transfer edge (build_transfer_edges only connects
+    stops of different routes), so a mode-run boundary is always also a
+    route boundary — no ambiguity between "same mode, different corridor"
+    and "actual transfer"."""
+    legs: List[Leg] = []
+    start = 0
+    for i in range(1, len(modes) + 1):
+        if i == len(modes) or modes[i] != modes[start]:
+            leg_edges = [_find_edge(graph, path[j], path[j + 1], modes[j]) for j in range(start, i)]
+            legs.append(
+                Leg(
+                    mode=modes[start],
+                    route=leg_edges[0].route,
+                    from_stop=path[start],
+                    to_stop=path[i],
+                    distance_km=sum(e.distance_km for e in leg_edges),
+                    time_minutes=sum(e.time_minutes for e in leg_edges),
+                    cost_rp=leg_edges[0].cost_rp,
+                )
+            )
+            start = i
+    return legs
 
 
 class DijkstraRouteSearch:
@@ -123,6 +172,7 @@ class DijkstraRouteSearch:
                 comfort_level=0,
                 accessibility=0,
                 weight=0,
+                legs=[],
             )
 
         # queue item: (weight, node, path, modes, total_time, total_cost, total_distance, comfort_sum, access_sum)
@@ -158,6 +208,7 @@ class DijkstraRouteSearch:
                     comfort_level=comfort_sum / segments if segments else 0,
                     accessibility=access_sum / segments if segments else 0,
                     weight=weight,
+                    legs=_build_legs(path, modes, graph),
                 )
 
             for edge in graph.get(node, []):
@@ -165,9 +216,11 @@ class DijkstraRouteSearch:
                     continue
                 new_modes = modes + [edge.mode]
                 added_transfer = _count_transfers(new_modes) - _count_transfers(modes)
+                is_new_leg = not modes or modes[-1] != edge.mode
+                added_cost = edge.cost_rp if is_new_leg else 0
                 edge_weight = calculate_weight(
                     edge.time_minutes,
-                    edge.cost_rp,
+                    added_cost,
                     added_transfer,
                     self.w_time,
                     self.w_cost,
@@ -181,7 +234,7 @@ class DijkstraRouteSearch:
                         path + [edge.to_stop],
                         new_modes,
                         total_time + edge.time_minutes,
-                        total_cost + edge.cost_rp,
+                        total_cost + added_cost,
                         total_distance + edge.distance_km,
                         comfort_sum + edge.comfort_level,
                         access_sum + edge.accessibility_level,

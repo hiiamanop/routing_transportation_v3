@@ -32,6 +32,7 @@ Route/mode ditentukan dari prefix nama koridor:
   - Angkot: cost 5000, comfort 2.5, accessibility 2.8
   - BRT: cost 4000, comfort 4.0, accessibility 4.0
   - Walking/transfer: cost 0, comfort 3.0, accessibility 3.0 (netral, asumsi PoC — bukan dari riset manapun)
+- **Akumulasi `cost_rp` per rute (keputusan 2026-07-24)**: biaya dikenakan **sekali per leg** (satu kali naik, berlaku sampai turun/ganti moda — sesuai tarif flat Trans Musi/BRT riil), **bukan** dijumlah per-hop antar-stop. Ini sengaja menyimpang dari contoh appendix §15 asli (Alid→Ampera→Kertapati, Rp6000 = 2×Rp3000 per-hop) — appendix itu pakai jaringan fiktif 12-node (lihat §1) dan menghitung cost per-hop, yang menghasilkan biaya tidak realistis pada jaringan riil 402-stop (mis. Rp268.000 untuk satu rute BRT panjang dengan banyak stop perantara). Implementasi: `core/dijkstra.py::_search` men-charge `edge.cost_rp` hanya saat `modes[-1] != edge.mode` (awal leg baru, termasuk hop pertama). `test_weight_matches_manual_calculation` di `tests/core/test_dijkstra.py` sudah diupdate untuk mencerminkan metodologi baru ini (weight 1.80, bukan 3.30), bukan lagi mereplikasi angka appendix literal.
 
 ## 4. Transfer Edge Generation
 

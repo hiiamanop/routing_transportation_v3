@@ -1,6 +1,6 @@
 import pytest
 
-from core.dijkstra import DijkstraRouteSearch, Edge
+from core.dijkstra import DijkstraRouteSearch, Edge, Leg
 
 
 def make_edge(from_stop, to_stop, mode, time_minutes, cost_rp=3000, route="R"):
@@ -28,10 +28,13 @@ def test_direct_route_no_transfer():
 
     assert route.path == ["A", "B", "C"]
     assert route.total_time == 18
-    assert route.total_cost == 6000
+    assert route.total_cost == 3000
     assert route.transfers == 0
     assert route.mode_sequence == ["LRT", "LRT"]
     assert route.total_distance_km == pytest.approx(2.0)
+    assert route.legs == [
+        Leg(mode="LRT", route="R", from_stop="A", to_stop="C", distance_km=2.0, time_minutes=18, cost_rp=3000)
+    ]
 
 
 def test_single_transfer_counted():
@@ -113,7 +116,12 @@ def test_unknown_destination_raises_value_error():
 
 
 def test_weight_matches_manual_calculation():
-    """Prompt appendix Example 1: Alid -> Ampera -> Kertapati."""
+    """Prompt appendix Example 1: Alid -> Ampera -> Kertapati. Cost is now
+    charged once per leg (flat fare), not once per hop — see docs/rule.md
+    §3 for why this deliberately diverges from the appendix's per-hop
+    total of Rp6000. Both edges here are one continuous LRT leg, so the
+    flat fare (Rp3000) applies once: time_norm=18/60=0.3*1.0=0.3,
+    cost_norm=3000/1000=3.0*0.5=1.5, weight=0.3+1.5=1.8."""
     edges = [
         make_edge("Alid", "Ampera", "LRT", 8, cost_rp=3000),
         make_edge("Ampera", "Kertapati", "LRT", 10, cost_rp=3000),
@@ -122,7 +130,7 @@ def test_weight_matches_manual_calculation():
 
     route = search.find_shortest_path("Alid", "Kertapati")
 
-    assert route.weight == pytest.approx(3.30, abs=0.01)
+    assert route.weight == pytest.approx(1.80, abs=0.01)
 
 
 def test_prefers_lower_weight_over_fewer_hops():
@@ -177,3 +185,49 @@ def test_k_shortest_paths_self_loop_returns_single_route_not_k_duplicates():
 
     assert len(routes) == 1
     assert routes[0].path == ["A"]
+
+
+def test_cost_charged_once_per_leg_not_per_hop():
+    edges = [
+        make_edge("A", "B", "LRT", 5, cost_rp=3000),
+        make_edge("B", "C", "LRT", 5, cost_rp=3000),
+        make_edge("C", "D", "LRT", 5, cost_rp=3000),
+    ]
+    search = DijkstraRouteSearch(edges)
+
+    route = search.find_shortest_path("A", "D")
+
+    assert route.total_cost == 3000
+    assert len(route.legs) == 1
+    assert route.legs[0].cost_rp == 3000
+
+
+def test_cost_charged_again_after_route_change_via_walking_transfer():
+    edges = [
+        make_edge("A", "B", "BRT", 5, cost_rp=4000, route="Teman Bus Koridor 1"),
+        make_edge("B", "C", "Walking", 3, cost_rp=0, route="Transfer"),
+        make_edge("C", "D", "BRT", 5, cost_rp=4000, route="Teman Bus Koridor 3"),
+    ]
+    search = DijkstraRouteSearch(edges)
+
+    route = search.find_shortest_path("A", "D")
+
+    assert route.total_cost == 8000
+    assert [leg.route for leg in route.legs] == ["Teman Bus Koridor 1", "Transfer", "Teman Bus Koridor 3"]
+    assert [leg.cost_rp for leg in route.legs] == [4000, 0, 4000]
+
+
+def test_legs_match_stop_boundaries_and_sum_to_total_cost():
+    edges = [
+        make_edge("A", "B", "Angkot", 6, cost_rp=5000, route="Feeder Koridor 1"),
+        make_edge("B", "C", "LRT", 8, cost_rp=3000, route="LRT Sumsel"),
+    ]
+    search = DijkstraRouteSearch(edges)
+
+    route = search.find_shortest_path("A", "C")
+
+    assert route.legs == [
+        Leg(mode="Angkot", route="Feeder Koridor 1", from_stop="A", to_stop="B", distance_km=1.0, time_minutes=6, cost_rp=5000),
+        Leg(mode="LRT", route="LRT Sumsel", from_stop="B", to_stop="C", distance_km=1.0, time_minutes=8, cost_rp=3000),
+    ]
+    assert route.total_cost == sum(leg.cost_rp for leg in route.legs)
