@@ -8,7 +8,7 @@ from core.constants import (
     KENDARAAN_PRIBADI_COMFORT,
     KENDARAAN_PRIBADI_SPEED_KMH,
 )
-from core.dijkstra import DijkstraRouteSearch, Edge, Route
+from core.dijkstra import DijkstraRouteSearch, Edge, Leg, Route
 from core.mnl import MultinomialLogitModel
 
 
@@ -25,6 +25,7 @@ class Recommendation:
     total_cost: float
     transfers: int
     mode_sequence: List[str]
+    legs: List[Leg]
     comfort_level: float
     accessibility: float
     recommended_mode: str
@@ -73,6 +74,7 @@ class TransportIntegrationSystem:
                 total_cost=route.total_cost,
                 transfers=route.transfers,
                 mode_sequence=route.mode_sequence,
+                legs=route.legs,
                 comfort_level=route.comfort_level,
                 accessibility=route.accessibility,
                 recommended_mode=recommended_mode,

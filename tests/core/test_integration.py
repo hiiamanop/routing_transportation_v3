@@ -95,3 +95,18 @@ def test_k_shortest_paths_produce_multiple_ranked_recommendations():
     assert len(recommendations) == 2
     assert [r.ranking for r in recommendations] == [1, 2]
     assert recommendations[0].score >= recommendations[1].score
+
+
+def test_recommendation_includes_legs():
+    edges = [
+        make_edge("A", "B", "LRT", 8),
+        make_edge("B", "C", "LRT", 10),
+    ]
+    system = TransportIntegrationSystem(edges)
+
+    rec = system.get_recommendations("A", "C", k=1)[0]
+
+    assert len(rec.legs) == 1
+    assert rec.legs[0].mode == "LRT"
+    assert rec.legs[0].from_stop == "A"
+    assert rec.legs[0].to_stop == "C"
