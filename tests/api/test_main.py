@@ -1,6 +1,15 @@
+import pytest
 from sqlalchemy.orm import Session
 
 from db.models import RecommendationHistoryModel
+
+
+@pytest.fixture(autouse=True)
+def _no_real_osrm_calls(monkeypatch):
+    """Prevent real network calls to OSRM in test_main.py tests by default.
+    Individual tests can override this by calling monkeypatch.setattr again."""
+    import api.main
+    monkeypatch.setattr(api.main, "_osrm_geometry", lambda *args, **kwargs: None)
 
 
 def test_health(client):

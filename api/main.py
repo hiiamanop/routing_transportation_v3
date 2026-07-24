@@ -83,7 +83,7 @@ def _osrm_geometry(from_lat: float, from_lon: float, to_lat: float, to_lon: floa
             return None
         coordinates = body["routes"][0]["geometry"]["coordinates"]
         return [[lat, lon] for lon, lat in coordinates]  # GeoJSON is [lon, lat]; flip for Leaflet
-    except (httpx.HTTPError, KeyError, IndexError, TypeError):
+    except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError):
         return None
 
 
