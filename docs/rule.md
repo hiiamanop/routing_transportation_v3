@@ -44,6 +44,7 @@ Route/mode ditentukan dari prefix nama koridor:
 - Untuk setiap pasangan stop dari route/mode BERBEDA dengan jarak haversine ≤ 400 meter, buat edge dua arah `edge_type='transfer'`, `mode='Walking'`.
 - `time_minutes` = `distance_km / 5.0 (km/h) * 60`.
 - Radius 400m adalah default yang bisa dikalibrasi — kalau hasil transfer terlihat tidak masuk akal (menyeberang sungai, jalan tol, dll tanpa jembatan/akses nyata), turunkan radius atau exclude pasangan tsb secara manual. Ini bukan pengganti data transfer resmi dari Dinas Perhubungan (lihat prompt §9) — hanya estimasi PoC.
+- **Access/egress walking legs (keputusan 2026-07-24)**: leg jalan kaki dari titik asal/tujuan ASLI user (bukan halte terdekat) ke halte pertama/terakhir **bukan** bagian dari graph Dijkstra — dibangun terpisah di `core/integration.py::_with_access_egress_legs` dari jarak/waktu yang dihitung `api/main.py` (haversine ke stop terdekat, kecepatan `WALKING_SPEED_KMH` yang sama dengan transfer edge). Leg ini dihitung sebagai transfer biasa di `transfers` (lewat `_count_transfers` yang sama, tanpa pengecualian) — keputusan eksplisit, bukan oversight.
 
 ## 5. MNL Model Rules
 

@@ -143,3 +143,46 @@ def test_kendaraan_pribadi_cost_scales_beyond_base_distance():
     attrs = TransportIntegrationSystem._attributes_by_mode(_make_route(total_distance_km=10.0))
 
     assert attrs["Kendaraan_Pribadi"]["cost"] == 20000  # 8000 + (10-4)*2000
+
+
+def test_access_leg_prepended_and_included_in_total_time_and_transfers():
+    edges = [make_edge("A", "B", "LRT", 8)]
+    system = TransportIntegrationSystem(edges)
+
+    rec = system.get_recommendations(
+        "A", "B", k=1, origin_walk_distance_km=0.5, origin_walk_time_minutes=6,
+    )[0]
+
+    assert rec.legs[0].mode == "Walking"
+    assert rec.legs[0].route == "Access"
+    assert rec.legs[0].from_stop == "origin"
+    assert rec.legs[0].to_stop == "A"
+    assert rec.legs[0].cost_rp == 0
+    assert rec.total_time == pytest.approx(8 + 6)
+    assert rec.transfers == 1  # Walking -> LRT
+
+
+def test_egress_leg_appended_and_included_in_total_time_and_transfers():
+    edges = [make_edge("A", "B", "LRT", 8)]
+    system = TransportIntegrationSystem(edges)
+
+    rec = system.get_recommendations(
+        "A", "B", k=1, destination_walk_distance_km=0.3, destination_walk_time_minutes=4,
+    )[0]
+
+    assert rec.legs[-1].mode == "Walking"
+    assert rec.legs[-1].route == "Egress"
+    assert rec.legs[-1].from_stop == "B"
+    assert rec.legs[-1].to_stop == "destination"
+    assert rec.total_time == pytest.approx(8 + 4)
+    assert rec.transfers == 1  # LRT -> Walking
+
+
+def test_no_walk_params_produces_no_access_egress_legs():
+    edges = [make_edge("A", "B", "LRT", 8)]
+    system = TransportIntegrationSystem(edges)
+
+    rec = system.get_recommendations("A", "B", k=1)[0]
+
+    assert len(rec.legs) == 1
+    assert rec.legs[0].mode == "LRT"
