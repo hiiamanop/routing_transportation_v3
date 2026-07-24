@@ -1,28 +1,192 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="id" class="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Peta Rute Transportasi Palembang</title>
+  <title>Trans Musi — Cari Rute</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
+  <script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            "on-primary": "#ffffff",
+            "error": "#ba1a1a",
+            "surface-container-lowest": "#ffffff",
+            "secondary-fixed": "#ffdad4",
+            "on-tertiary": "#ffffff",
+            "primary": "#5d5f5f",
+            "surface-container": "#f1edec",
+            "on-surface": "#1c1b1b",
+            "on-tertiary-fixed-variant": "#454747",
+            "surface-dim": "#ddd9d9",
+            "inverse-on-surface": "#f4f0ef",
+            "surface": "#fcf8f8",
+            "on-primary-container": "#747676",
+            "tertiary-container": "#ffffff",
+            "inverse-primary": "#c6c6c7",
+            "surface-container-highest": "#e5e2e1",
+            "secondary-container": "#ff5c47",
+            "on-primary-fixed-variant": "#454747",
+            "primary-fixed": "#e2e2e2",
+            "on-surface-variant": "#444748",
+            "on-secondary": "#ffffff",
+            "on-error": "#ffffff",
+            "error-container": "#ffdad6",
+            "on-tertiary-fixed": "#1a1c1c",
+            "surface-container-high": "#ebe7e7",
+            "on-tertiary-container": "#747676",
+            "on-error-container": "#93000a",
+            "outline-variant": "#c4c7c8",
+            "inverse-surface": "#313030",
+            "on-secondary-fixed": "#410000",
+            "surface-tint": "#5d5f5f",
+            "outline": "#747878",
+            "tertiary-fixed": "#e2e2e2",
+            "on-background": "#1c1b1b",
+            "surface-variant": "#e5e2e1",
+            "on-secondary-container": "#610000",
+            "background": "#fcf8f8",
+            "surface-container-low": "#f6f3f2",
+            "secondary": "#8B0000",
+            "secondary-fixed-dim": "#ffb4a8",
+            "primary-container": "#ffffff",
+            "tertiary-fixed-dim": "#c6c6c7",
+            "tertiary": "#5d5f5f",
+            "on-secondary-fixed-variant": "#920703",
+            "surface-bright": "#fcf8f8",
+            "primary-fixed-dim": "#c6c6c7",
+            "on-primary-fixed": "#1a1c1c"
+          },
+          borderRadius: {
+            DEFAULT: "1rem",
+            lg: "2rem",
+            xl: "3rem",
+            full: "9999px"
+          },
+          fontFamily: {
+            "display-lg-mobile": ["\"Source Serif 4\""],
+            "body-md": ["Inter"],
+            "label-md": ["Inter"],
+            "headline-sm": ["\"Source Serif 4\""],
+            "headline-md": ["\"Source Serif 4\""],
+            "body-lg": ["Inter"],
+            "label-sm": ["Inter"],
+            "display-lg": ["\"Source Serif 4\""]
+          }
+        }
+      }
+    };
+  </script>
   <link rel="stylesheet" href="style.css" />
 </head>
-<body>
-  <div id="map"></div>
-  <div id="panel">
-    <h1>Cari Rute</h1>
-    <div class="field">
-      <input id="origin-input" type="text" placeholder="Titik asal (atau klik di peta)" />
-      <button id="origin-search">Cari</button>
+<body class="flex min-h-screen overflow-hidden bg-surface">
+  <aside class="fixed left-0 top-0 flex flex-col h-full py-6 gap-8 bg-surface/60 backdrop-blur-[40px] border-r border-white/20 z-50 w-64">
+    <div class="px-6">
+      <h1 class="font-headline-md text-xl font-bold text-secondary">Trans Musi</h1>
+      <p class="text-[11px] text-on-surface-variant uppercase tracking-widest">Cari Rute Palembang</p>
     </div>
-    <div class="field">
-      <input id="destination-input" type="text" placeholder="Titik tujuan (atau klik di peta)" />
-      <button id="destination-search">Cari</button>
+    <nav class="flex-1 flex flex-col gap-1">
+      <a class="flex items-center gap-3 px-6 py-3 text-on-surface-variant opacity-40 pointer-events-none" title="Segera hadir">
+        <span class="material-symbols-outlined text-xl">map</span>
+        <span class="font-label-md text-sm">Live Map</span>
+      </a>
+      <a class="flex items-center gap-3 px-6 py-3 text-on-surface-variant opacity-40 pointer-events-none" title="Segera hadir">
+        <span class="material-symbols-outlined text-xl">analytics</span>
+        <span class="font-label-md text-sm">Urban Insights</span>
+      </a>
+      <a class="flex items-center gap-3 px-6 py-3 text-secondary font-bold bg-white/40 border-r-4 border-secondary">
+        <span class="material-symbols-outlined text-xl" style="font-variation-settings: 'FILL' 1;">route</span>
+        <span class="font-label-md text-sm">Route Planning</span>
+      </a>
+      <a class="flex items-center gap-3 px-6 py-3 text-on-surface-variant opacity-40 pointer-events-none" title="Segera hadir">
+        <span class="material-symbols-outlined text-xl">bookmark</span>
+        <span class="font-label-md text-sm">Saved Places</span>
+      </a>
+    </nav>
+    <div class="px-6 flex flex-col gap-4">
+      <button id="reset-trip" class="maroon-gradient w-full text-on-primary font-label-md text-sm py-3 rounded-lg hover:opacity-90 transition-opacity">
+        Plan New Trip
+      </button>
+      <div class="border-t border-white/20 pt-4 flex flex-col gap-2">
+        <a class="flex items-center gap-2 text-on-surface-variant hover:text-secondary text-sm" href="#">
+          <span class="material-symbols-outlined text-sm">help</span>
+          <span>Help</span>
+        </a>
+        <a class="flex items-center gap-2 text-on-surface-variant hover:text-secondary text-sm" href="#">
+          <span class="material-symbols-outlined text-sm">rate_review</span>
+          <span>Feedback</span>
+        </a>
+      </div>
     </div>
-    <button id="search-route" class="primary">Cari Rute</button>
-    <div id="message" class="hidden"></div>
-    <div id="results"></div>
-  </div>
+  </aside>
+
+  <main class="ml-64 flex-1 flex h-screen relative">
+    <section class="w-[440px] liquid-glass bg-white/30 flex flex-col h-full z-20 shadow-2xl overflow-hidden">
+      <div class="p-8 border-b border-white/20 bg-white/10">
+        <h2 class="font-headline-sm text-xl text-secondary mb-6">Cari Rute Anda</h2>
+        <div class="relative flex flex-col gap-4">
+          <div class="relative">
+            <span class="absolute left-4 top-1/2 -translate-y-1/2 material-symbols-outlined text-secondary/60">radio_button_checked</span>
+            <input id="origin-input" class="w-full pl-12 pr-4 py-4 etched-input rounded-xl font-body-md text-on-surface focus:outline-none transition-all" placeholder="Titik Asal" type="text" />
+          </div>
+          <div class="relative">
+            <span class="absolute left-4 top-1/2 -translate-y-1/2 material-symbols-outlined text-secondary">location_on</span>
+            <input id="destination-input" class="w-full pl-12 pr-4 py-4 etched-input rounded-xl font-body-md text-on-surface focus:outline-none transition-all" placeholder="Titik Tujuan" type="text" />
+          </div>
+          <button id="swap-stops" class="absolute right-3 top-1/2 -translate-y-1/2 p-2 bg-white/60 hover:bg-white rounded-full transition-colors border border-white shadow-sm">
+            <span class="material-symbols-outlined text-on-surface-variant">swap_vert</span>
+          </button>
+        </div>
+        <div class="flex gap-2 mt-4">
+          <button id="origin-search" class="flex-1 py-2 etched-input rounded-lg text-sm font-label-md text-on-surface">Cari Asal</button>
+          <button id="destination-search" class="flex-1 py-2 etched-input rounded-lg text-sm font-label-md text-on-surface">Cari Tujuan</button>
+        </div>
+      </div>
+      <div class="flex border-b border-white/20 bg-white/5 overflow-x-auto no-scrollbar">
+        <button class="flex-1 py-4 px-4 font-label-md text-sm text-secondary border-b-2 border-secondary whitespace-nowrap bg-white/20">Tercepat</button>
+        <button class="flex-1 py-4 px-4 font-label-md text-sm text-on-surface-variant opacity-40 cursor-not-allowed whitespace-nowrap" disabled title="Segera hadir">Scenic</button>
+        <button class="flex-1 py-4 px-4 font-label-md text-sm text-on-surface-variant opacity-40 cursor-not-allowed whitespace-nowrap" disabled title="Segera hadir">Eco-friendly</button>
+        <button class="flex-1 py-4 px-4 font-label-md text-sm text-on-surface-variant opacity-40 cursor-not-allowed whitespace-nowrap" disabled title="Segera hadir">Accessible</button>
+      </div>
+      <div id="message" class="hidden liquid-glass bg-white/50 border border-white/40 text-secondary text-sm rounded-xl mx-6 mt-4 p-3"></div>
+      <div class="flex-1 overflow-y-auto custom-scrollbar p-6 bg-transparent">
+        <div id="results" class="space-y-4"></div>
+      </div>
+      <div class="p-6 border-t border-white/20 bg-white/20 backdrop-blur-md">
+        <button id="search-route" class="maroon-gradient w-full flex items-center justify-center gap-2 py-4 text-white rounded-xl font-label-md hover:opacity-90 transition-all shadow-lg active:scale-95">
+          <span class="material-symbols-outlined text-sm">route</span>
+          Cari Rute
+        </button>
+      </div>
+    </section>
+
+    <section class="flex-1 relative bg-surface-container-low overflow-hidden">
+      <div id="map" class="absolute inset-0 w-full h-full"></div>
+      <div class="absolute top-8 right-8 flex flex-col gap-3 z-[1000]">
+        <div class="flex flex-col rounded-xl overflow-hidden liquid-glass bg-white/40 shadow-xl border border-white/40">
+          <button id="zoom-in" class="w-12 h-12 flex items-center justify-center hover:bg-white/60 transition-colors border-b border-white/20">
+            <span class="material-symbols-outlined text-secondary">add</span>
+          </button>
+          <button id="zoom-out" class="w-12 h-12 flex items-center justify-center hover:bg-white/60 transition-colors">
+            <span class="material-symbols-outlined text-secondary">remove</span>
+          </button>
+        </div>
+        <button class="w-12 h-12 liquid-glass bg-white/40 rounded-xl shadow-xl border border-white/40 flex items-center justify-center opacity-40 cursor-not-allowed" disabled title="Segera hadir">
+          <span class="material-symbols-outlined text-secondary">layers</span>
+        </button>
+        <button class="w-12 h-12 liquid-glass bg-white/40 rounded-xl shadow-xl border border-white/40 flex items-center justify-center opacity-40 cursor-not-allowed" disabled title="Segera hadir">
+          <span class="material-symbols-outlined text-secondary">my_location</span>
+        </button>
+      </div>
+      <div id="stat-card" class="hidden absolute bottom-8 left-8 maroon-gradient text-white p-6 rounded-2xl flex gap-10 shadow-2xl z-[1000]"></div>
+    </section>
+  </main>
+
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="app.js"></script>
 </body>
