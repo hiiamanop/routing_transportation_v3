@@ -77,6 +77,7 @@ async function fetchSuggestions(query, targetField) {
   if (query.length < MIN_QUERY_LENGTH) {
     dropdown.classList.add("hidden");
     dropdown.innerHTML = "";
+    ++suggestionRequestId[targetField];
     return;
   }
   const requestId = ++suggestionRequestId[targetField];
