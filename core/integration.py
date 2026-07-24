@@ -5,7 +5,10 @@ from typing import Dict, Iterable, List, Optional
 
 from core.constants import (
     KENDARAAN_PRIBADI_ACCESSIBILITY,
+    KENDARAAN_PRIBADI_BASE_DISTANCE_KM,
+    KENDARAAN_PRIBADI_BASE_FARE_RP,
     KENDARAAN_PRIBADI_COMFORT,
+    KENDARAAN_PRIBADI_PER_KM_RP,
     KENDARAAN_PRIBADI_SPEED_KMH,
 )
 from core.dijkstra import DijkstraRouteSearch, Edge, Leg, Route
@@ -91,7 +94,7 @@ class TransportIntegrationSystem:
     def _attributes_by_mode(route: Route) -> Dict[str, Dict[str, float]]:
         """Per-mode MNL inputs — see docs/rule.md §5 for why LRT/Angkot share
         the realized route's attributes while Kendaraan_Pribadi gets its own
-        distance-based estimate (no fabricated cost)."""
+        distance-based estimate (GoRide-tariff cost, not fabricated)."""
         transit_attrs = {
             "time": route.total_time,
             "cost": route.total_cost,
@@ -99,9 +102,16 @@ class TransportIntegrationSystem:
             "accessibility": route.accessibility,
             "transfers": route.transfers,
         }
+        pribadi_distance_km = route.total_distance_km
+        if pribadi_distance_km <= KENDARAAN_PRIBADI_BASE_DISTANCE_KM:
+            pribadi_cost = KENDARAAN_PRIBADI_BASE_FARE_RP
+        else:
+            pribadi_cost = KENDARAAN_PRIBADI_BASE_FARE_RP + (
+                pribadi_distance_km - KENDARAAN_PRIBADI_BASE_DISTANCE_KM
+            ) * KENDARAAN_PRIBADI_PER_KM_RP
         pribadi_attrs = {
-            "time": route.total_distance_km / KENDARAAN_PRIBADI_SPEED_KMH * 60,
-            "cost": 0,
+            "time": pribadi_distance_km / KENDARAAN_PRIBADI_SPEED_KMH * 60,
+            "cost": pribadi_cost,
             "comfort": KENDARAAN_PRIBADI_COMFORT,
             "accessibility": KENDARAAN_PRIBADI_ACCESSIBILITY,
             "transfers": 0,

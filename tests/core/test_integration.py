@@ -1,6 +1,6 @@
 import pytest
 
-from core.dijkstra import Edge
+from core.dijkstra import Edge, Route
 from core.integration import TransportIntegrationSystem
 
 
@@ -110,3 +110,36 @@ def test_recommendation_includes_legs():
     assert rec.legs[0].mode == "LRT"
     assert rec.legs[0].from_stop == "A"
     assert rec.legs[0].to_stop == "C"
+
+
+def _make_route(total_distance_km):
+    return Route(
+        path=["A", "B"],
+        mode_sequence=["LRT"],
+        total_time=10,
+        total_cost=3000,
+        total_distance_km=total_distance_km,
+        transfers=0,
+        comfort_level=4.5,
+        accessibility=4.5,
+        weight=1.0,
+        legs=[],
+    )
+
+
+def test_kendaraan_pribadi_cost_flat_within_base_distance():
+    attrs = TransportIntegrationSystem._attributes_by_mode(_make_route(total_distance_km=3.0))
+
+    assert attrs["Kendaraan_Pribadi"]["cost"] == 8000
+
+
+def test_kendaraan_pribadi_cost_flat_exactly_at_base_distance():
+    attrs = TransportIntegrationSystem._attributes_by_mode(_make_route(total_distance_km=4.0))
+
+    assert attrs["Kendaraan_Pribadi"]["cost"] == 8000
+
+
+def test_kendaraan_pribadi_cost_scales_beyond_base_distance():
+    attrs = TransportIntegrationSystem._attributes_by_mode(_make_route(total_distance_km=10.0))
+
+    assert attrs["Kendaraan_Pribadi"]["cost"] == 20000  # 8000 + (10-4)*2000

@@ -21,7 +21,11 @@ WALKING_SPEED_KMH = 5.0
 
 # Kendaraan Pribadi (private car) MNL alternative — not in the transit
 # network at all. Speed is a PoC assumption (user-approved: 25 km/h).
-# Cost is deliberately omitted (0) rather than guessed — see docs/rule.md §5.
+# Cost estimated via GoRide (ride-hailing) Zona I tariff — lower bound of
+# the published range, not a fabricated number — see docs/rule.md §5.
 KENDARAAN_PRIBADI_SPEED_KMH = 25
 KENDARAAN_PRIBADI_COMFORT = 4.5
 KENDARAAN_PRIBADI_ACCESSIBILITY = 5.0
+KENDARAAN_PRIBADI_BASE_FARE_RP = 8000
+KENDARAAN_PRIBADI_BASE_DISTANCE_KM = 4
+KENDARAAN_PRIBADI_PER_KM_RP = 2000
