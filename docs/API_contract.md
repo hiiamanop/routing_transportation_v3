@@ -103,6 +103,8 @@ Resolves a chosen lat/lon (from a `/geocode/suggest` pick) to the nearest real t
 
 **422** — missing/malformed `lat`/`lon` (FastAPI default validation error).
 
+**External service note:** each leg's `geometry` is fetched server-side from OSRM's public demo server (`router.project-osrm.org`) — same PoC/demo-only caveat as Nominatim (free, keyless, rate-limited; do not expose this endpoint publicly without adding rate limiting). A failed/slow OSRM request never fails the request — the affected leg's `geometry` is `null` and clients should fall back to drawing a straight line between `from_lat`/`from_lon` and `to_lat`/`to_lon` for that leg.
+
 ## `GET /recommendations`
 
 Core endpoint — wraps `TransportIntegrationSystem.get_recommendations()`.
@@ -148,7 +150,12 @@ Customizable weights map directly to the "time-conscious / budget-conscious / ac
           "to_stop": "Feeder_Koridor_1_8",
           "distance_km": 3.1,
           "time_minutes": 14.0,
-          "cost_rp": 5000
+          "cost_rp": 5000,
+          "from_lat": -2.9449,
+          "from_lon": 104.6871,
+          "to_lat": -2.9502,
+          "to_lon": 104.6933,
+          "geometry": [[-2.9449, 104.6871], [-2.9465, 104.6890], [-2.9502, 104.6933]]
         },
         {
           "mode": "LRT",
@@ -157,7 +164,12 @@ Customizable weights map directly to the "time-conscious / budget-conscious / ac
           "to_stop": "LRT_Sumsel_9",
           "distance_km": 6.4,
           "time_minutes": 28.3,
-          "cost_rp": 3000
+          "cost_rp": 3000,
+          "from_lat": -2.9510,
+          "from_lon": 104.7601,
+          "to_lat": -2.9812,
+          "to_lon": 104.7755,
+          "geometry": null
         }
       ],
       "comfort_level": 3.4,

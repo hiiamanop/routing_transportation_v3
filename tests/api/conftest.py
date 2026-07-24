@@ -8,6 +8,15 @@ from data.seed import seed
 from db.models import Base
 
 
+@pytest.fixture(autouse=True)
+def clear_geometry_cache():
+    """Clear the OSRM geometry cache before each test."""
+    import api.main
+    api.main._osrm_geometry.cache_clear()
+    yield
+    api.main._osrm_geometry.cache_clear()
+
+
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     db_path = tmp_path / "test.db"

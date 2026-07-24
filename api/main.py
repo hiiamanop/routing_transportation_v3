@@ -62,6 +62,60 @@ def _geocode_suggestions_via_nominatim(query: str) -> list:
     return response.json()
 
 
+OSRM_BASE_URL = "https://router.project-osrm.org/route/v1"
+
+
+@lru_cache(maxsize=1024)
+def _osrm_geometry(from_lat: float, from_lon: float, to_lat: float, to_lon: float, profile: str) -> Optional[list]:
+    """Fetch a road-snapped path from the public OSRM demo server. Returns a
+    list of [lat, lon] pairs, or None if the request fails — this is a
+    visual enhancement, not a data-correctness requirement, so callers must
+    fall back to a straight line rather than propagate the failure."""
+    try:
+        response = httpx.get(
+            f"{OSRM_BASE_URL}/{profile}/{from_lon},{from_lat};{to_lon},{to_lat}",
+            params={"overview": "full", "geometries": "geojson"},
+            timeout=3.0,
+        )
+        response.raise_for_status()
+        body = response.json()
+        if body.get("code") != "Ok":
+            return None
+        coordinates = body["routes"][0]["geometry"]["coordinates"]
+        return [[lat, lon] for lon, lat in coordinates]  # GeoJSON is [lon, lat]; flip for Leaflet
+    except (httpx.HTTPError, KeyError, IndexError, TypeError):
+        return None
+
+
+def _leg_profile(mode: str) -> str:
+    return "foot" if mode == "Walking" else "driving"
+
+
+def _enrich_leg(leg, stop_by_id, origin_point, destination_point) -> dict:
+    """Resolve a Leg's endpoint coordinates (real stop, or the request's
+    origin/destination point for synthetic access/egress endpoints) and
+    attach a road-snapped geometry."""
+
+    def _coords(stop_id):
+        if stop_id == "origin" and origin_point is not None:
+            return origin_point
+        if stop_id == "destination" and destination_point is not None:
+            return destination_point
+        stop = stop_by_id[stop_id]
+        return (stop.lat, stop.lon)
+
+    from_lat, from_lon = _coords(leg.from_stop)
+    to_lat, to_lon = _coords(leg.to_stop)
+    geometry = _osrm_geometry(from_lat, from_lon, to_lat, to_lon, _leg_profile(leg.mode))
+
+    return {
+        **vars(leg),
+        "from_lat": from_lat, "from_lon": from_lon,
+        "to_lat": to_lat, "to_lon": to_lon,
+        "geometry": geometry,
+    }
+
+
 def _nearest_stop(lat: float, lon: float, stops: List[Stop]) -> Stop:
     """Return the stop with the smallest haversine distance to (lat, lon)."""
     return min(stops, key=lambda stop: haversine_km(lat, lon, stop.lat, stop.lon))
@@ -224,12 +278,26 @@ def get_recommendations(
         destination_walk_time_minutes=destination_walk_time_minutes,
     )
 
+    origin_point = (origin_lat, origin_lon) if origin_lat is not None and origin_lon is not None else None
+    destination_point = (
+        (destination_lat, destination_lon)
+        if destination_lat is not None and destination_lon is not None
+        else None
+    )
+
     if recommendations:
+        recommendations_json = []
+        for rec in recommendations:
+            rec_dict = vars(rec).copy()
+            rec_dict["legs"] = [
+                _enrich_leg(leg, stop_by_id, origin_point, destination_point) for leg in rec.legs
+            ]
+            recommendations_json.append(rec_dict)
         body = {
             "status": "success",
             "origin": origin,
             "destination": destination,
-            "recommendations": [vars(rec) for rec in recommendations],
+            "recommendations": recommendations_json,
         }
     else:
         body = {

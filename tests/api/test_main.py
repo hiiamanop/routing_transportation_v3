@@ -50,8 +50,12 @@ def test_recommendations_success(client):
     assert body["recommendations"][0]["ranking"] == 1
 
 
-def test_recommendations_includes_legs(client):
+def test_recommendations_includes_legs(client, monkeypatch):
     test_client, _ = client
+    import api.main
+
+    monkeypatch.setattr(api.main, "_osrm_geometry", lambda *args, **kwargs: None)
+
     response = test_client.get(
         "/recommendations",
         params={"origin": "Feeder_Koridor_1_1", "destination": "Feeder_Koridor_1_2", "k": 1},
@@ -68,6 +72,11 @@ def test_recommendations_includes_legs(client):
             "distance_km": 1.0,
             "time_minutes": 5.0,
             "cost_rp": 5000,
+            "from_lat": -2.9,
+            "from_lon": 104.7,
+            "to_lat": -2.91,
+            "to_lon": 104.7,
+            "geometry": None,
         }
     ]
 
