@@ -124,3 +124,37 @@ def test_recommendations_still_returns_200_when_history_persist_fails(client, mo
 
     assert response.status_code == 200
     assert response.json()["status"] == "success"
+
+
+def test_recommendations_with_origin_point_adds_access_leg(client):
+    test_client, _ = client
+    response = test_client.get(
+        "/recommendations",
+        params={
+            "origin": "Feeder_Koridor_1_1", "destination": "Feeder_Koridor_1_2", "k": 1,
+            "origin_lat": -2.905, "origin_lon": 104.705,
+        },
+    )
+
+    assert response.status_code == 200
+    legs = response.json()["recommendations"][0]["legs"]
+    assert legs[0]["mode"] == "Walking"
+    assert legs[0]["route"] == "Access"
+    assert legs[0]["from_stop"] == "origin"
+
+
+def test_recommendations_with_destination_point_adds_egress_leg(client):
+    test_client, _ = client
+    response = test_client.get(
+        "/recommendations",
+        params={
+            "origin": "Feeder_Koridor_1_1", "destination": "Feeder_Koridor_1_2", "k": 1,
+            "destination_lat": -2.915, "destination_lon": 104.705,
+        },
+    )
+
+    assert response.status_code == 200
+    legs = response.json()["recommendations"][0]["legs"]
+    assert legs[-1]["mode"] == "Walking"
+    assert legs[-1]["route"] == "Egress"
+    assert legs[-1]["to_stop"] == "destination"

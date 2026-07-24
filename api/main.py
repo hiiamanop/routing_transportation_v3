@@ -13,6 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
+from core.constants import WALKING_SPEED_KMH
 from core.dijkstra import Edge
 from core.integration import TransportIntegrationSystem
 from core.models import Stop
@@ -186,6 +187,10 @@ def get_recommendations(
     w_time: float = 1.0,
     w_cost: float = 0.5,
     w_transfer: float = 5.0,
+    origin_lat: Optional[float] = None,
+    origin_lon: Optional[float] = None,
+    destination_lat: Optional[float] = None,
+    destination_lon: Optional[float] = None,
 ):
     stop_by_id = request.app.state.stop_by_id
     if origin not in stop_by_id:
@@ -193,11 +198,31 @@ def get_recommendations(
     if destination not in stop_by_id:
         raise HTTPException(status_code=400, detail=f"Unknown stop_id: {destination!r}")
 
+    origin_walk_distance_km = origin_walk_time_minutes = 0.0
+    if origin_lat is not None and origin_lon is not None:
+        origin_stop = stop_by_id[origin]
+        origin_walk_distance_km = haversine_km(origin_lat, origin_lon, origin_stop.lat, origin_stop.lon)
+        origin_walk_time_minutes = origin_walk_distance_km / WALKING_SPEED_KMH * 60
+
+    destination_walk_distance_km = destination_walk_time_minutes = 0.0
+    if destination_lat is not None and destination_lon is not None:
+        destination_stop = stop_by_id[destination]
+        destination_walk_distance_km = haversine_km(
+            destination_lat, destination_lon, destination_stop.lat, destination_stop.lon
+        )
+        destination_walk_time_minutes = destination_walk_distance_km / WALKING_SPEED_KMH * 60
+
     edges: list[Edge] = request.app.state.edges
     system = TransportIntegrationSystem(
         edges, w_time=w_time, w_cost=w_cost, w_transfer=w_transfer, stop_ids=stop_by_id.keys()
     )
-    recommendations = system.get_recommendations(origin, destination, k=k)
+    recommendations = system.get_recommendations(
+        origin, destination, k=k,
+        origin_walk_distance_km=origin_walk_distance_km,
+        origin_walk_time_minutes=origin_walk_time_minutes,
+        destination_walk_distance_km=destination_walk_distance_km,
+        destination_walk_time_minutes=destination_walk_time_minutes,
+    )
 
     if recommendations:
         body = {

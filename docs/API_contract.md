@@ -117,6 +117,10 @@ Core endpoint — wraps `TransportIntegrationSystem.get_recommendations()`.
 | `w_time` | float | no | 1.0 | Dijkstra weight — time |
 | `w_cost` | float | no | 0.5 | Dijkstra weight — cost |
 | `w_transfer` | float | no | 5.0 | Dijkstra weight — transfer penalty |
+| `origin_lat` | float | no | — | real picked origin coordinate (from a `/geocode/suggest` pick); with `origin_lon`, adds a Walking access leg from this point to the `origin` stop |
+| `origin_lon` | float | no | — | see `origin_lat` |
+| `destination_lat` | float | no | — | real picked destination coordinate; with `destination_lon`, adds a Walking egress leg from the `destination` stop to this point |
+| `destination_lon` | float | no | — | see `destination_lat` |
 
 Customizable weights map directly to the "time-conscious / budget-conscious / accessibility-focused" presets described in prompt §3 — clients pass their own values instead of the API hardcoding named presets.
 
