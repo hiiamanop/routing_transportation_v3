@@ -140,7 +140,7 @@ async function selectSuggestion(place, targetField) {
   const result = await response.json();
   const stop = stopsById[result.stop_id];
   const input = document.getElementById(`${targetField}-input`);
-  input.value = stop.name;
+  input.value = place.display_name;
   if (targetField === "origin") {
     originId = result.stop_id;
     originPoint = { lat: place.lat, lon: place.lon };
