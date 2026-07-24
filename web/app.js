@@ -85,6 +85,7 @@ async function fetchSuggestions(query, targetField) {
   try {
     response = await fetch(`${API_BASE}/geocode/suggest?q=${encodeURIComponent(query)}`);
   } catch {
+    if (requestId !== suggestionRequestId[targetField]) return;
     dropdown.classList.add("hidden");
     dropdown.innerHTML = "";
     return;
@@ -92,6 +93,7 @@ async function fetchSuggestions(query, targetField) {
   if (!response.ok) {
     // Transient debounce failure isn't worth interrupting typing with a
     // banner — close silently, distinct from a real empty-results response.
+    if (requestId !== suggestionRequestId[targetField]) return;
     dropdown.classList.add("hidden");
     dropdown.innerHTML = "";
     return;
