@@ -104,6 +104,8 @@ def test_recommendation_persisted_to_history(client):
 
     with Session(engine) as session:
         assert session.query(RecommendationHistoryModel).count() == 1
+        row = session.query(RecommendationHistoryModel).one()
+        assert row.response["recommendations"][0]["legs"], "persisted response should include the legs field"
 
 
 def test_recommendations_still_returns_200_when_history_persist_fails(client, monkeypatch):

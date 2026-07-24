@@ -8,6 +8,7 @@ from typing import List, Optional
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
@@ -241,7 +242,7 @@ def _persist_history(
                 destination_stop_id=stop_pk_by_external_id[destination],
                 k=k,
                 weights={"w_time": w_time, "w_cost": w_cost, "w_transfer": w_transfer},
-                response=response,
+                response=jsonable_encoder(response),
             )
         )
         session.commit()
