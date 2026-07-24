@@ -46,3 +46,59 @@ body {
   background: rgba(255, 255, 255, 0.6) !important;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.08);
 }
+
+.suggestion-item {
+  padding: 0.75rem 1rem;
+  cursor: pointer;
+  font-size: 0.875rem;
+  color: #1c1b1b;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+}
+.suggestion-item:last-child {
+  border-bottom: none;
+}
+.suggestion-item:hover {
+  background: rgba(139, 0, 0, 0.08);
+}
+.suggestion-empty {
+  padding: 0.75rem 1rem;
+  font-size: 0.8rem;
+  color: #6b7280;
+}
+
+.transfer-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  border: 2px solid #fff;
+}
+
+.route-pin {
+  width: 28px;
+  height: 28px;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+.route-pin span {
+  transform: rotate(45deg);
+}
+
+.route-leg-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  color: #444748;
+}

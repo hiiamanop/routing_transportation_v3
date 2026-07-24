@@ -132,19 +132,17 @@
         <div class="relative flex flex-col gap-4">
           <div class="relative">
             <span class="absolute left-4 top-1/2 -translate-y-1/2 material-symbols-outlined text-secondary/60">radio_button_checked</span>
-            <input id="origin-input" class="w-full pl-12 pr-4 py-4 etched-input rounded-xl font-body-md text-on-surface focus:outline-none transition-all" placeholder="Titik Asal" type="text" />
+            <input id="origin-input" class="w-full pl-12 pr-4 py-4 etched-input rounded-xl font-body-md text-on-surface focus:outline-none transition-all" placeholder="Titik Asal" type="text" autocomplete="off" />
+            <div id="origin-suggestions" class="hidden absolute left-0 right-0 top-full mt-1 z-30 liquid-glass bg-white/90 rounded-xl border border-white/40 shadow-xl overflow-hidden custom-scrollbar max-h-60 overflow-y-auto"></div>
           </div>
           <div class="relative">
             <span class="absolute left-4 top-1/2 -translate-y-1/2 material-symbols-outlined text-secondary">location_on</span>
-            <input id="destination-input" class="w-full pl-12 pr-4 py-4 etched-input rounded-xl font-body-md text-on-surface focus:outline-none transition-all" placeholder="Titik Tujuan" type="text" />
+            <input id="destination-input" class="w-full pl-12 pr-4 py-4 etched-input rounded-xl font-body-md text-on-surface focus:outline-none transition-all" placeholder="Titik Tujuan" type="text" autocomplete="off" />
+            <div id="destination-suggestions" class="hidden absolute left-0 right-0 top-full mt-1 z-30 liquid-glass bg-white/90 rounded-xl border border-white/40 shadow-xl overflow-hidden custom-scrollbar max-h-60 overflow-y-auto"></div>
           </div>
           <button id="swap-stops" class="absolute right-3 top-1/2 -translate-y-1/2 p-2 bg-white/60 hover:bg-white rounded-full transition-colors border border-white shadow-sm">
             <span class="material-symbols-outlined text-on-surface-variant">swap_vert</span>
           </button>
-        </div>
-        <div class="flex gap-2 mt-4">
-          <button id="origin-search" class="flex-1 py-2 etched-input rounded-lg text-sm font-label-md text-on-surface">Cari Asal</button>
-          <button id="destination-search" class="flex-1 py-2 etched-input rounded-lg text-sm font-label-md text-on-surface">Cari Tujuan</button>
         </div>
       </div>
       <div class="flex border-b border-white/20 bg-white/5 overflow-x-auto no-scrollbar">

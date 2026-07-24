@@ -1,18 +1,26 @@
-// ponytail: API_BASE hardcoded for single-host PoC deployment (web:8080 -> api:8000);
-// add an env-driven config if this ever needs to run against multiple API hosts.
 const API_BASE = "http://localhost:8000";
 const PALEMBANG_CENTER = [-2.9761, 104.7754];
 
-const MODE_COLORS = { LRT: "#2563eb", Angkot: "#16a34a", BRT: "#ea580c" };
-const ROUTE_COLORS = ["#dc2626", "#7c3aed", "#0891b2"];
+const MODE_COLORS = { LRT: "#2563eb", Angkot: "#16a34a", BRT: "#ea580c", Walking: "#6b7280" };
+const MODE_ICONS = { LRT: "train", Angkot: "directions_bus", BRT: "directions_bus", Walking: "directions_walk" };
 const ACTIVE_WEIGHT = 6;
 const INACTIVE_WEIGHT = 2;
 const INACTIVE_OPACITY = 0.35;
+const MIN_QUERY_LENGTH = 3;
+const SUGGEST_DEBOUNCE_MS = 400;
 
 function escapeHtml(text) {
   const div = document.createElement("div");
   div.textContent = text;
   return div.innerHTML;
+}
+
+function debounce(fn, delay) {
+  let timer = null;
+  return (...args) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => fn(...args), delay);
+  };
 }
 
 const map = L.map("map", { zoomControl: false }).setView(PALEMBANG_CENTER, 12);
@@ -26,10 +34,6 @@ let originId = null;
 let destinationId = null;
 let routeLayers = [];
 let lastRecommendations = [];
-
-function markerColor(mode) {
-  return MODE_COLORS[mode] || "#6b7280";
-}
 
 function showMessage(text) {
   const el = document.getElementById("message");
@@ -46,27 +50,7 @@ async function loadStops() {
   const stops = await response.json();
   stops.forEach((stop) => {
     stopsById[stop.stop_id] = stop;
-    const marker = L.circleMarker([stop.lat, stop.lon], {
-      radius: 5,
-      color: markerColor(stop.mode),
-      fillColor: markerColor(stop.mode),
-      fillOpacity: 0.8,
-    }).addTo(map);
-    marker.bindTooltip(`${stop.name} (${stop.mode})`);
-    marker.on("click", () => selectStop(stop.stop_id));
   });
-}
-
-function selectStop(stopId) {
-  if (!originId || (originId && destinationId)) {
-    originId = stopId;
-    destinationId = null;
-    document.getElementById("origin-input").value = stopsById[stopId].name;
-    document.getElementById("destination-input").value = "";
-  } else {
-    destinationId = stopId;
-    document.getElementById("destination-input").value = stopsById[stopId].name;
-  }
 }
 
 function swapOriginDestination() {
@@ -81,29 +65,75 @@ function resetTrip() {
   destinationId = null;
   document.getElementById("origin-input").value = "";
   document.getElementById("destination-input").value = "";
+  document.getElementById("origin-suggestions").classList.add("hidden");
+  document.getElementById("destination-suggestions").classList.add("hidden");
   clearMessage();
   clearRoutes();
 }
 
-async function geocode(query, targetField) {
-  clearMessage();
-  const response = await fetch(`${API_BASE}/geocode?q=${encodeURIComponent(query)}`);
+async function fetchSuggestions(query, targetField) {
+  const dropdown = document.getElementById(`${targetField}-suggestions`);
+  if (query.length < MIN_QUERY_LENGTH) {
+    dropdown.classList.add("hidden");
+    dropdown.innerHTML = "";
+    return;
+  }
+  let response;
+  try {
+    response = await fetch(`${API_BASE}/geocode/suggest?q=${encodeURIComponent(query)}`);
+  } catch {
+    dropdown.classList.add("hidden");
+    dropdown.innerHTML = "";
+    return;
+  }
   if (!response.ok) {
-    showMessage("Layanan pencarian tempat sedang bermasalah, coba klik langsung di peta.");
+    // Transient debounce failure isn't worth interrupting typing with a
+    // banner — close silently, distinct from a real empty-results response.
+    dropdown.classList.add("hidden");
+    dropdown.innerHTML = "";
+    return;
+  }
+  const results = await response.json();
+  renderSuggestions(results, targetField);
+}
+
+function renderSuggestions(results, targetField) {
+  const dropdown = document.getElementById(`${targetField}-suggestions`);
+  dropdown.innerHTML = "";
+  if (results.length === 0) {
+    dropdown.innerHTML = '<div class="suggestion-empty">Tidak ada saran, coba kata kunci lain.</div>';
+    dropdown.classList.remove("hidden");
+    return;
+  }
+  results.forEach((place) => {
+    const item = document.createElement("div");
+    item.className = "suggestion-item";
+    item.textContent = place.display_name;
+    item.addEventListener("click", () => selectSuggestion(place, targetField));
+    dropdown.appendChild(item);
+  });
+  dropdown.classList.remove("hidden");
+}
+
+async function selectSuggestion(place, targetField) {
+  clearMessage();
+  const dropdown = document.getElementById(`${targetField}-suggestions`);
+  dropdown.classList.add("hidden");
+  dropdown.innerHTML = "";
+
+  const response = await fetch(`${API_BASE}/geocode/resolve?lat=${place.lat}&lon=${place.lon}`);
+  if (!response.ok) {
+    showMessage("Layanan pencarian tempat sedang bermasalah, coba lagi.");
     return;
   }
   const result = await response.json();
-  if (!result.stop_id) {
-    showMessage("Tempat tidak ditemukan, coba klik langsung di peta.");
-    return;
-  }
   const stop = stopsById[result.stop_id];
+  const input = document.getElementById(`${targetField}-input`);
+  input.value = stop.name;
   if (targetField === "origin") {
     originId = result.stop_id;
-    document.getElementById("origin-input").value = stop.name;
   } else {
     destinationId = result.stop_id;
-    document.getElementById("destination-input").value = stop.name;
   }
   map.panTo([stop.lat, stop.lon]);
 }
@@ -116,26 +146,65 @@ function clearRoutes() {
   lastRecommendations = [];
 }
 
-function drawRoute(path, color, isActive) {
-  const latlngs = path.map((stopId) => {
-    const stop = stopsById[stopId];
-    return [stop.lat, stop.lon];
-  });
-  const polyline = L.polyline(latlngs, {
-    color,
-    weight: isActive ? ACTIVE_WEIGHT : INACTIVE_WEIGHT,
-    opacity: isActive ? 1 : INACTIVE_OPACITY,
-  }).addTo(map);
+function drawLegPolyline(leg, isActive) {
+  const from = stopsById[leg.from_stop];
+  const to = stopsById[leg.to_stop];
+  const color = MODE_COLORS[leg.mode] || "#6b7280";
+  const polyline = L.polyline(
+    [
+      [from.lat, from.lon],
+      [to.lat, to.lon],
+    ],
+    {
+      color,
+      weight: isActive ? ACTIVE_WEIGHT : INACTIVE_WEIGHT,
+      opacity: isActive ? 1 : INACTIVE_OPACITY,
+      dashArray: leg.mode === "Walking" ? "4 8" : null,
+      lineCap: "round",
+      lineJoin: "round",
+    }
+  ).addTo(map);
   routeLayers.push(polyline);
-  return polyline;
 }
 
-function dedupModeSequence(modeSequence) {
-  const chips = [];
-  modeSequence.forEach((mode) => {
-    if (chips[chips.length - 1] !== mode) chips.push(mode);
+function drawTransferIcon(stopId, mode) {
+  const stop = stopsById[stopId];
+  const color = MODE_COLORS[mode] || "#6b7280";
+  const icon = L.divIcon({
+    className: "",
+    html: `<div class="transfer-icon" style="background:${color}"><span class="material-symbols-outlined" style="font-size:14px;">${MODE_ICONS[mode] || "commute"}</span></div>`,
+    iconSize: [24, 24],
+    iconAnchor: [12, 12],
   });
-  return chips;
+  routeLayers.push(L.marker([stop.lat, stop.lon], { icon }).addTo(map));
+}
+
+function drawRoutePin(stopId, label, color) {
+  const stop = stopsById[stopId];
+  const icon = L.divIcon({
+    className: "",
+    html: `<div class="route-pin" style="background:${color}"><span>${label}</span></div>`,
+    iconSize: [28, 28],
+    iconAnchor: [14, 28],
+  });
+  routeLayers.push(L.marker([stop.lat, stop.lon], { icon }).addTo(map));
+}
+
+function drawRoute(rec, isActive) {
+  rec.legs.forEach((leg) => drawLegPolyline(leg, isActive));
+  if (!isActive) return;
+  drawRoutePin(rec.path[0], "A", "#16a34a");
+  drawRoutePin(rec.path[rec.path.length - 1], "B", "#8B0000");
+  for (let i = 1; i < rec.legs.length; i++) {
+    drawTransferIcon(rec.legs[i].from_stop, rec.legs[i].mode);
+  }
+}
+
+function describeLeg(leg) {
+  if (leg.mode === "Walking") {
+    return `Jalan kaki ${leg.time_minutes.toFixed(0)} menit`;
+  }
+  return `${escapeHtml(leg.route)} (${leg.time_minutes.toFixed(0)} menit)`;
 }
 
 function renderStatCard(rec) {
@@ -160,12 +229,9 @@ function renderStatCard(rec) {
 }
 
 function setActiveRoute(index) {
-  routeLayers.forEach((layer, i) => {
-    layer.setStyle({
-      weight: i === index ? ACTIVE_WEIGHT : INACTIVE_WEIGHT,
-      opacity: i === index ? 1 : INACTIVE_OPACITY,
-    });
-  });
+  routeLayers.forEach((layer) => map.removeLayer(layer));
+  routeLayers = [];
+  lastRecommendations.forEach((rec, i) => drawRoute(rec, i === index));
   document.querySelectorAll(".route-card").forEach((card, i) => {
     card.classList.toggle("route-card-active", i === index);
   });
@@ -180,9 +246,15 @@ function renderResults(recommendations) {
     card.className =
       "route-card liquid-glass bg-white/20 p-5 rounded-xl border border-white/20 hover:bg-white/40 transition-all cursor-pointer" +
       (index === 0 ? " route-card-active" : "");
-    const chips = dedupModeSequence(rec.mode_sequence)
-      .map((mode) => `<span class="bg-white/40 px-3 py-1 rounded-full text-[11px] font-bold border border-white/60">${escapeHtml(mode)}</span>`)
-      .join('<span class="material-symbols-outlined text-xs text-outline">chevron_right</span>');
+    const legRows = rec.legs
+      .map(
+        (leg) => `
+          <div class="route-leg-row">
+            <span class="material-symbols-outlined text-xs" style="color:${MODE_COLORS[leg.mode] || "#6b7280"}">${MODE_ICONS[leg.mode] || "commute"}</span>
+            <span>${describeLeg(leg)}</span>
+          </div>`
+      )
+      .join("");
     card.innerHTML = `
       <div class="flex justify-between items-start mb-4">
         <div>
@@ -190,10 +262,11 @@ function renderResults(recommendations) {
           <h3 class="text-lg font-semibold text-on-surface mt-1">${rec.total_time.toFixed(1)} menit</h3>
         </div>
       </div>
-      <div class="flex items-center gap-3 flex-wrap">${chips}</div>
+      <div class="flex flex-col gap-1">${legRows}</div>
       <p class="mt-4 text-sm text-on-surface-variant">
         Moda direkomendasikan: <strong>${escapeHtml(rec.recommended_mode)}</strong> (${(rec.confidence * 100).toFixed(0)}%)
       </p>
+      <p class="mt-1 text-xs text-on-surface-variant/70">Berdasarkan model pilihan moda (bukan rekomendasi rute transit).</p>
     `;
     card.addEventListener("click", () => setActiveRoute(index));
     container.appendChild(card);
@@ -222,21 +295,26 @@ async function searchRoute() {
   }
 
   lastRecommendations = body.recommendations;
-  body.recommendations.forEach((rec, index) => {
-    drawRoute(rec.path, ROUTE_COLORS[index % ROUTE_COLORS.length], index === 0);
-  });
+  body.recommendations.forEach((rec, index) => drawRoute(rec, index === 0));
   renderResults(body.recommendations);
   renderStatCard(body.recommendations[0]);
 }
 
-document.getElementById("origin-search").addEventListener("click", () => {
-  const query = document.getElementById("origin-input").value.trim();
-  if (query) geocode(query, "origin");
+const debouncedOriginSearch = debounce((value) => fetchSuggestions(value, "origin"), SUGGEST_DEBOUNCE_MS);
+const debouncedDestinationSearch = debounce((value) => fetchSuggestions(value, "destination"), SUGGEST_DEBOUNCE_MS);
+
+document.getElementById("origin-input").addEventListener("input", (e) => debouncedOriginSearch(e.target.value.trim()));
+document.getElementById("destination-input").addEventListener("input", (e) => debouncedDestinationSearch(e.target.value.trim()));
+
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("#origin-input") && !e.target.closest("#origin-suggestions")) {
+    document.getElementById("origin-suggestions").classList.add("hidden");
+  }
+  if (!e.target.closest("#destination-input") && !e.target.closest("#destination-suggestions")) {
+    document.getElementById("destination-suggestions").classList.add("hidden");
+  }
 });
-document.getElementById("destination-search").addEventListener("click", () => {
-  const query = document.getElementById("destination-input").value.trim();
-  if (query) geocode(query, "destination");
-});
+
 document.getElementById("search-route").addEventListener("click", searchRoute);
 document.getElementById("swap-stops").addEventListener("click", swapOriginDestination);
 document.getElementById("reset-trip").addEventListener("click", resetTrip);
