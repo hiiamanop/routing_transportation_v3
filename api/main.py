@@ -3,6 +3,7 @@
 import logging
 import os
 from contextlib import asynccontextmanager
+from functools import lru_cache
 from typing import List, Optional
 
 import httpx
@@ -24,6 +25,7 @@ NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 NOMINATIM_USER_AGENT = "PalembangTransportPoC/1.0 (TKT-3 research PoC, Universitas Sriwijaya)"
 
 
+@lru_cache(maxsize=512)
 def _geocode_via_nominatim(query: str) -> Optional[dict]:
     """Look up a free-text place name via OSM Nominatim, returning the top match or None."""
     response = httpx.get(
@@ -110,13 +112,12 @@ def geocode(request: Request, q: str):
     """Resolve a free-text place name to the nearest transit stop via OSM Nominatim."""
     try:
         result = _geocode_via_nominatim(q)
-    except httpx.HTTPError:
+        if result is None:
+            return {"stop_id": None}
+        lat, lon = float(result["lat"]), float(result["lon"])
+    except (httpx.HTTPError, KeyError, ValueError, TypeError):
         raise HTTPException(status_code=502, detail="Geocoding service unavailable")
 
-    if result is None:
-        return {"stop_id": None}
-
-    lat, lon = float(result["lat"]), float(result["lon"])
     nearest = _nearest_stop(lat, lon, request.app.state.stops)
 
     return {

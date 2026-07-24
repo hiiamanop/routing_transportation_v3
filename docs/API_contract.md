@@ -47,6 +47,8 @@ List stops, for clients to pick valid `origin`/`destination`.
 
 Proxies OSM Nominatim server-side and snaps the top result to the nearest real stop — used by the GUI's place-name search (`web/app.js`). Clients never call Nominatim directly.
 
+**Note:** this stack is intended for localhost-only demo use. `/geocode` proxies unrated requests to the public Nominatim API — do not expose this endpoint on a public interface without adding rate limiting, or Nominatim may block this server's IP per their usage policy.
+
 **Query params:** `q` (required, free-text place name, e.g. `"Pasar 16 Ilir"`)
 
 **200 — match found**

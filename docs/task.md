@@ -59,8 +59,8 @@
 
 ## 8. GUI
 
-- [ ] `core/integration.py` — `Recommendation.path` exposes the stop_id sequence for drawing routes.
-- [ ] `api/main.py` — CORS enabled; `GET /geocode` proxies Nominatim server-side, snaps to nearest stop.
-- [ ] `web/` — Leaflet map, stop markers, place-name search, route polylines + ranked results panel.
-- [ ] `docker-compose.yml` — `web` service (nginx) serving `web/` on `:8080`.
-- [ ] Live verification: `docker compose up --build` → GUI reachable at `http://localhost:8080`, search a real Palembang place name, click a stop, request a route, confirm polylines + results render.
+- [x] `core/integration.py` — `Recommendation.path` exposes the stop_id sequence for drawing routes.
+- [x] `api/main.py` — CORS enabled; `GET /geocode` proxies Nominatim server-side, snaps to nearest stop.
+- [x] `web/` — Leaflet map, stop markers, place-name search, route polylines + ranked results panel.
+- [x] `docker-compose.yml` — `web` service (nginx) serving `web/` on `:8080`.
+- [x] Live verification: `docker compose up --build` → GUI reachable at `http://localhost:8080`, search a real Palembang place name, click a stop, request a route, confirm polylines + results render.

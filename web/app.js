@@ -6,6 +6,12 @@ const PALEMBANG_CENTER = [-2.9761, 104.7754];
 const MODE_COLORS = { LRT: "#2563eb", Angkot: "#16a34a", BRT: "#ea580c" };
 const ROUTE_COLORS = ["#dc2626", "#7c3aed", "#0891b2"];
 
+function escapeHtml(text) {
+  const div = document.createElement("div");
+  div.textContent = text;
+  return div.innerHTML;
+}
+
 const map = L.map("map").setView(PALEMBANG_CENTER, 12);
 L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
   attribution: "&copy; OpenStreetMap contributors",
@@ -103,11 +109,11 @@ function renderResults(recommendations) {
     card.className = "result-card";
     card.style.borderLeftColor = ROUTE_COLORS[index % ROUTE_COLORS.length];
     card.innerHTML = `
-      <strong>Rute #${rec.ranking}</strong> (${rec.mode_sequence.join(" &rarr; ")})<br>
+      <strong>Rute #${rec.ranking}</strong> (${escapeHtml(rec.mode_sequence.join(" → "))})<br>
       Waktu: ${rec.total_time.toFixed(1)} menit &middot;
       Biaya: Rp${rec.total_cost.toLocaleString("id-ID")} &middot;
       Transfer: ${rec.transfers}<br>
-      Moda direkomendasikan: ${rec.recommended_mode} (${(rec.confidence * 100).toFixed(0)}%)
+      Moda direkomendasikan: ${escapeHtml(rec.recommended_mode)} (${(rec.confidence * 100).toFixed(0)}%)
     `;
     container.appendChild(card);
   });
@@ -123,6 +129,10 @@ async function searchRoute() {
 
   const url = `${API_BASE}/recommendations?origin=${encodeURIComponent(originId)}&destination=${encodeURIComponent(destinationId)}&k=3`;
   const response = await fetch(url);
+  if (!response.ok) {
+    showMessage("Terjadi kesalahan saat mencari rute, coba lagi.");
+    return;
+  }
   const body = await response.json();
 
   if (body.status !== "success" || body.recommendations.length === 0) {

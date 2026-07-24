@@ -36,3 +36,12 @@ def test_geocode_upstream_failure_returns_502(client, monkeypatch):
     response = test_client.get("/geocode", params={"q": "Talang Kelapa"})
 
     assert response.status_code == 502
+
+
+def test_geocode_malformed_response_returns_502(client, monkeypatch):
+    test_client, _ = client
+    monkeypatch.setattr(api.main, "_geocode_via_nominatim", lambda query: {"unexpected": "shape"})
+
+    response = test_client.get("/geocode", params={"q": "Talang Kelapa"})
+
+    assert response.status_code == 502
