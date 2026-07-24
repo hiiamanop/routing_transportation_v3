@@ -65,6 +65,9 @@ def _geocode_suggestions_via_nominatim(query: str) -> list:
 OSRM_BASE_URL = "https://router.project-osrm.org/route/v1"
 
 
+# ponytail: failures are cached too — a transient OSRM blip degrades that
+# leg to a straight line until process restart or cache eviction; add a
+# negative-cache skip (don't cache None) if stale failures become a problem.
 @lru_cache(maxsize=1024)
 def _osrm_geometry(from_lat: float, from_lon: float, to_lat: float, to_lon: float, profile: str) -> Optional[list]:
     """Fetch a road-snapped path from the public OSRM demo server. Returns a

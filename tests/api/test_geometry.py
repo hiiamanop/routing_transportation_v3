@@ -47,6 +47,21 @@ def test_osrm_geometry_returns_none_on_non_ok_code(monkeypatch):
     assert result is None
 
 
+def test_osrm_geometry_returns_none_on_invalid_json(monkeypatch):
+    class _BadJsonResponse:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            raise ValueError("Expecting value: line 1 column 1 (char 0)")
+
+    monkeypatch.setattr(api.main.httpx, "get", lambda *args, **kwargs: _BadJsonResponse())
+
+    result = api.main._osrm_geometry(-2.9, 104.7, -2.91, 104.71, "foot")
+
+    assert result is None
+
+
 def test_recommendations_leg_includes_road_geometry_from_osrm(client, monkeypatch):
     test_client, _ = client
     calls = []
