@@ -314,3 +314,24 @@ def test_negative_weight_from_comfort_finds_true_shortest_path():
 
     assert route.path == ["A", "D", "B", "C"]
     assert route.weight == pytest.approx(-4.0, abs=0.01)
+
+
+def test_comfort_charged_once_per_leg_not_per_interior_hop():
+    """Regression guard distinguishing per-leg from per-edge comfort
+    charging: all 3 edges are the same mode (one contiguous leg), but
+    only the FIRST edge's comfort_level should count toward weight —
+    the interior edge's high comfort_level must be ignored, exactly
+    like cost_rp already only charges once per leg."""
+    edges = [
+        make_edge("A", "B", "LRT", 5, comfort_level=1.0),
+        make_edge("B", "C", "LRT", 5, comfort_level=10.0),  # interior hop, must be ignored
+        make_edge("C", "D", "LRT", 5, comfort_level=1.0),
+    ]
+    search = DijkstraRouteSearch(edges, w_time=1.0, w_cost=0, w_transfer=0, w_comfort=1.0)
+
+    route = search.find_shortest_path("A", "D")
+
+    # time_norm = 15/60 = 0.25; comfort charged once (leg-start edge A->B,
+    # comfort_level=1.0) = -1.0*1.0. If the interior B->C edge's comfort
+    # (10.0) were wrongly also charged, weight would be far more negative.
+    assert route.weight == pytest.approx(-0.75, abs=0.01)
