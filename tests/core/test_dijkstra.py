@@ -294,7 +294,10 @@ def test_negative_weight_from_comfort_finds_true_shortest_path():
     This graph is a minimal counterexample: A->B->C direct (weight 2.0)
     looks cheapest to a naive Dijkstra, but A->D->B->C (weight -4.0, via
     a strongly negative D->B edge from a large comfort bonus) is the true
-    shortest path."""
+    shortest path. D->B uses a different mode ("Angkot") from its LRT
+    neighbors so it forms its own leg -- comfort/accessibility are charged
+    once per leg (see docs/rule.md section 5), and this edge's
+    comfort_level=11 must land on a leg boundary to take effect."""
     edges = [
         Edge(from_stop="A", to_stop="B", mode="LRT", route="R", distance_km=1.0,
              time_minutes=60, cost_rp=0, comfort_level=0, accessibility_level=0),
@@ -302,7 +305,7 @@ def test_negative_weight_from_comfort_finds_true_shortest_path():
              time_minutes=60, cost_rp=0, comfort_level=0, accessibility_level=0),
         Edge(from_stop="A", to_stop="D", mode="LRT", route="R", distance_km=1.0,
              time_minutes=300, cost_rp=0, comfort_level=0, accessibility_level=0),
-        Edge(from_stop="D", to_stop="B", mode="LRT", route="R", distance_km=1.0,
+        Edge(from_stop="D", to_stop="B", mode="Angkot", route="R", distance_km=1.0,
              time_minutes=60, cost_rp=0, comfort_level=11, accessibility_level=0),
     ]
     search = DijkstraRouteSearch(edges, w_time=1.0, w_cost=0, w_transfer=0, w_comfort=1.0)

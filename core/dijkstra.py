@@ -214,12 +214,14 @@ class DijkstraRouteSearch:
                     added_transfer = _count_transfers(new_modes) - _count_transfers(modes)
                     is_new_leg = not modes or modes[-1] != edge.mode
                     added_cost = edge.cost_rp if is_new_leg else 0
+                    added_comfort = edge.comfort_level if is_new_leg else 0
+                    added_accessibility = edge.accessibility_level if is_new_leg else 0
                     edge_weight = calculate_weight(
                         edge.time_minutes,
                         added_cost,
                         added_transfer,
-                        edge.comfort_level,
-                        edge.accessibility_level,
+                        added_comfort,
+                        added_accessibility,
                         self.w_time,
                         self.w_cost,
                         self.w_transfer,
