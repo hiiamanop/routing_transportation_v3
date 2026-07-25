@@ -54,14 +54,28 @@ def calculate_weight(
     time_minutes: float,
     cost_rp: float,
     transfers: int,
+    comfort_level: float = 0,
+    accessibility_level: float = 0,
     w_time: float = 1.0,
     w_cost: float = 0.5,
     w_transfer: float = 5.0,
+    w_comfort: float = 0.0,
+    w_accessibility: float = 0.0,
 ) -> float:
-    """Dijkstra weight: time (hours) + cost (thousands of Rp) + transfer penalty."""
+    """Dijkstra weight: time (hours) + cost (thousands of Rp) + transfer
+    penalty - comfort/accessibility bonus. Higher comfort/accessibility
+    lowers weight (more attractive edge) — see docs/rule.md §5 for why
+    this deliberately adds two dimensions beyond the original 3-parameter
+    weight spec."""
     time_norm = time_minutes / 60
     cost_norm = cost_rp / 1000
-    return time_norm * w_time + cost_norm * w_cost + transfers * w_transfer
+    return (
+        time_norm * w_time
+        + cost_norm * w_cost
+        + transfers * w_transfer
+        - comfort_level * w_comfort
+        - accessibility_level * w_accessibility
+    )
 
 
 def _count_transfers(mode_sequence: List[str]) -> int:
@@ -113,6 +127,8 @@ class DijkstraRouteSearch:
         w_time: float = 1.0,
         w_cost: float = 0.5,
         w_transfer: float = 5.0,
+        w_comfort: float = 0.0,
+        w_accessibility: float = 0.0,
         stop_ids: Optional[Iterable[str]] = None,
     ):
         """`stop_ids`, if given, are all known stops in the network — not
@@ -123,6 +139,8 @@ class DijkstraRouteSearch:
         self.w_time = w_time
         self.w_cost = w_cost
         self.w_transfer = w_transfer
+        self.w_comfort = w_comfort
+        self.w_accessibility = w_accessibility
         self.graph: Dict[str, List[Edge]] = {}
         for edge in edges:
             self.graph.setdefault(edge.from_stop, []).append(edge)
@@ -222,9 +240,13 @@ class DijkstraRouteSearch:
                     edge.time_minutes,
                     added_cost,
                     added_transfer,
+                    edge.comfort_level,
+                    edge.accessibility_level,
                     self.w_time,
                     self.w_cost,
                     self.w_transfer,
+                    self.w_comfort,
+                    self.w_accessibility,
                 )
                 heapq.heappush(
                     priority_queue,

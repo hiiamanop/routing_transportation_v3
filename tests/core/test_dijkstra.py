@@ -1,9 +1,9 @@
 import pytest
 
-from core.dijkstra import DijkstraRouteSearch, Edge, Leg
+from core.dijkstra import DijkstraRouteSearch, Edge, Leg, calculate_weight
 
 
-def make_edge(from_stop, to_stop, mode, time_minutes, cost_rp=3000, route="R"):
+def make_edge(from_stop, to_stop, mode, time_minutes, cost_rp=3000, route="R", comfort_level=4.5, accessibility_level=4.5):
     return Edge(
         from_stop=from_stop,
         to_stop=to_stop,
@@ -12,8 +12,8 @@ def make_edge(from_stop, to_stop, mode, time_minutes, cost_rp=3000, route="R"):
         distance_km=1.0,
         time_minutes=time_minutes,
         cost_rp=cost_rp,
-        comfort_level=4.5,
-        accessibility_level=4.5,
+        comfort_level=comfort_level,
+        accessibility_level=accessibility_level,
     )
 
 
@@ -231,3 +231,55 @@ def test_legs_match_stop_boundaries_and_sum_to_total_cost():
         Leg(mode="LRT", route="LRT Sumsel", from_stop="B", to_stop="C", distance_km=1.0, time_minutes=8, cost_rp=3000),
     ]
     assert route.total_cost == sum(leg.cost_rp for leg in route.legs)
+
+
+def test_calculate_weight_comfort_and_accessibility_reduce_weight():
+    base = calculate_weight(10, 1000, 0)
+    with_comfort = calculate_weight(10, 1000, 0, comfort_level=4.0, w_comfort=1.0)
+    with_accessibility = calculate_weight(10, 1000, 0, accessibility_level=4.0, w_accessibility=1.0)
+
+    assert with_comfort == pytest.approx(base - 4.0)
+    assert with_accessibility == pytest.approx(base - 4.0)
+
+
+def test_calculate_weight_zero_comfort_accessibility_matches_original_formula():
+    """Regression guard: default comfort_level/accessibility_level/w_comfort/
+    w_accessibility must leave the formula identical to the pre-existing
+    time+cost+transfer-only calculation — same figure as
+    test_weight_matches_manual_calculation."""
+    weight = calculate_weight(18, 3000, 0, w_time=1.0, w_cost=0.5, w_transfer=5.0)
+
+    assert weight == pytest.approx(1.80, abs=0.01)
+
+
+def test_prefers_higher_comfort_path_when_w_comfort_set():
+    edges = [
+        make_edge("A", "B", "LRT", 5, cost_rp=1000, comfort_level=2.0),
+        make_edge("B", "D", "LRT", 5, cost_rp=1000, comfort_level=2.0),
+        make_edge("A", "C", "Angkot", 12, cost_rp=1000, comfort_level=5.0),
+        make_edge("C", "D", "Angkot", 12, cost_rp=1000, comfort_level=5.0),
+    ]
+    search = DijkstraRouteSearch(edges, w_comfort=2.0)
+
+    route = search.find_shortest_path("A", "D")
+
+    # A->C->D is longer (24min vs 10min) but much more comfortable (5.0 vs
+    # 2.0 per edge); w_comfort=2.0 is enough for the comfort bonus to
+    # outweigh the extra travel time.
+    assert route.path == ["A", "C", "D"]
+
+
+def test_w_comfort_defaults_to_zero_and_does_not_change_existing_behavior():
+    edges = [
+        make_edge("A", "B", "LRT", 5, cost_rp=1000, comfort_level=2.0),
+        make_edge("B", "D", "LRT", 5, cost_rp=1000, comfort_level=2.0),
+        make_edge("A", "C", "Angkot", 12, cost_rp=1000, comfort_level=5.0),
+        make_edge("C", "D", "Angkot", 12, cost_rp=1000, comfort_level=5.0),
+    ]
+    search = DijkstraRouteSearch(edges)  # no w_comfort given, defaults to 0
+
+    route = search.find_shortest_path("A", "D")
+
+    # Without w_comfort, the shorter A->B->D path wins on time alone,
+    # regardless of the comfort_level difference.
+    assert route.path == ["A", "B", "D"]
