@@ -283,3 +283,31 @@ def test_w_comfort_defaults_to_zero_and_does_not_change_existing_behavior():
     # Without w_comfort, the shorter A->B->D path wins on time alone,
     # regardless of the comfort_level difference.
     assert route.path == ["A", "B", "D"]
+
+
+def test_negative_weight_from_comfort_finds_true_shortest_path():
+    """Regression test for the Dijkstra-with-negative-weights correctness
+    bug: comfort/accessibility bonuses can make edge weights negative,
+    which breaks the old visited-set Dijkstra (a node finalized via an
+    early suboptimal path is never reconsidered even if a later,
+    much-cheaper path through a negative-weight edge would improve it).
+    This graph is a minimal counterexample: A->B->C direct (weight 2.0)
+    looks cheapest to a naive Dijkstra, but A->D->B->C (weight -4.0, via
+    a strongly negative D->B edge from a large comfort bonus) is the true
+    shortest path."""
+    edges = [
+        Edge(from_stop="A", to_stop="B", mode="LRT", route="R", distance_km=1.0,
+             time_minutes=60, cost_rp=0, comfort_level=0, accessibility_level=0),
+        Edge(from_stop="B", to_stop="C", mode="LRT", route="R", distance_km=1.0,
+             time_minutes=60, cost_rp=0, comfort_level=0, accessibility_level=0),
+        Edge(from_stop="A", to_stop="D", mode="LRT", route="R", distance_km=1.0,
+             time_minutes=300, cost_rp=0, comfort_level=0, accessibility_level=0),
+        Edge(from_stop="D", to_stop="B", mode="LRT", route="R", distance_km=1.0,
+             time_minutes=60, cost_rp=0, comfort_level=11, accessibility_level=0),
+    ]
+    search = DijkstraRouteSearch(edges, w_time=1.0, w_cost=0, w_transfer=0, w_comfort=1.0)
+
+    route = search.find_shortest_path("A", "C")
+
+    assert route.path == ["A", "D", "B", "C"]
+    assert route.weight == pytest.approx(-4.0, abs=0.01)

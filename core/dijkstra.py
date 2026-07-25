@@ -1,6 +1,5 @@
 """Dijkstra shortest-path search over a multimodal transit graph."""
 
-import heapq
 from dataclasses import dataclass
 from typing import Dict, Iterable, List, Optional
 
@@ -193,74 +192,71 @@ class DijkstraRouteSearch:
                 legs=[],
             )
 
-        # queue item: (weight, node, path, modes, total_time, total_cost, total_distance, comfort_sum, access_sum)
-        priority_queue = [(0.0, origin, [origin], [], 0.0, 0.0, 0.0, 0.0, 0.0)]
-        visited = set()
+        # state: (weight, path, modes, total_time, total_cost, total_distance, comfort_sum, access_sum)
+        best: Dict[str, tuple] = {origin: (0.0, [origin], [], 0.0, 0.0, 0.0, 0.0, 0.0)}
 
-        while priority_queue:
-            (
-                weight,
-                node,
-                path,
-                modes,
-                total_time,
-                total_cost,
-                total_distance,
-                comfort_sum,
-                access_sum,
-            ) = heapq.heappop(priority_queue)
+        # Bellman-Ford, not a visited-set Dijkstra: comfort/accessibility
+        # bonuses can make edge_weight negative, which breaks Dijkstra's
+        # early-finalization correctness guarantee (a node finalized via a
+        # suboptimal path is never reconsidered even if a later
+        # negative-weight edge would improve it). Bellman-Ford relaxes all
+        # edges up to len(graph)-1 times, which stays correct under
+        # negative weights (short of an actual negative cycle).
+        node_count = len(graph)
+        for _ in range(max(node_count - 1, 1)):
+            updated = False
+            for node, state in list(best.items()):
+                weight, path, modes, total_time, total_cost, total_distance, comfort_sum, access_sum = state
+                for edge in graph.get(node, []):
+                    if edge.to_stop in path:
+                        continue  # never revisit a stop within the same path
+                    new_modes = modes + [edge.mode]
+                    added_transfer = _count_transfers(new_modes) - _count_transfers(modes)
+                    is_new_leg = not modes or modes[-1] != edge.mode
+                    added_cost = edge.cost_rp if is_new_leg else 0
+                    edge_weight = calculate_weight(
+                        edge.time_minutes,
+                        added_cost,
+                        added_transfer,
+                        edge.comfort_level,
+                        edge.accessibility_level,
+                        self.w_time,
+                        self.w_cost,
+                        self.w_transfer,
+                        self.w_comfort,
+                        self.w_accessibility,
+                    )
+                    new_weight = weight + edge_weight
+                    existing = best.get(edge.to_stop)
+                    if existing is None or new_weight < existing[0]:
+                        best[edge.to_stop] = (
+                            new_weight,
+                            path + [edge.to_stop],
+                            new_modes,
+                            total_time + edge.time_minutes,
+                            total_cost + added_cost,
+                            total_distance + edge.distance_km,
+                            comfort_sum + edge.comfort_level,
+                            access_sum + edge.accessibility_level,
+                        )
+                        updated = True
+            if not updated:
+                break
 
-            if node in visited:
-                continue
-            visited.add(node)
+        if destination not in best:
+            return None
 
-            if node == destination:
-                segments = len(modes)
-                return Route(
-                    path=path,
-                    mode_sequence=modes,
-                    total_time=total_time,
-                    total_cost=total_cost,
-                    total_distance_km=total_distance,
-                    transfers=_count_transfers(modes),
-                    comfort_level=comfort_sum / segments if segments else 0,
-                    accessibility=access_sum / segments if segments else 0,
-                    weight=weight,
-                    legs=_build_legs(path, modes, graph),
-                )
-
-            for edge in graph.get(node, []):
-                if edge.to_stop in visited:
-                    continue
-                new_modes = modes + [edge.mode]
-                added_transfer = _count_transfers(new_modes) - _count_transfers(modes)
-                is_new_leg = not modes or modes[-1] != edge.mode
-                added_cost = edge.cost_rp if is_new_leg else 0
-                edge_weight = calculate_weight(
-                    edge.time_minutes,
-                    added_cost,
-                    added_transfer,
-                    edge.comfort_level,
-                    edge.accessibility_level,
-                    self.w_time,
-                    self.w_cost,
-                    self.w_transfer,
-                    self.w_comfort,
-                    self.w_accessibility,
-                )
-                heapq.heappush(
-                    priority_queue,
-                    (
-                        weight + edge_weight,
-                        edge.to_stop,
-                        path + [edge.to_stop],
-                        new_modes,
-                        total_time + edge.time_minutes,
-                        total_cost + added_cost,
-                        total_distance + edge.distance_km,
-                        comfort_sum + edge.comfort_level,
-                        access_sum + edge.accessibility_level,
-                    ),
-                )
-
-        return None
+        weight, path, modes, total_time, total_cost, total_distance, comfort_sum, access_sum = best[destination]
+        segments = len(modes)
+        return Route(
+            path=path,
+            mode_sequence=modes,
+            total_time=total_time,
+            total_cost=total_cost,
+            total_distance_km=total_distance,
+            transfers=_count_transfers(modes),
+            comfort_level=comfort_sum / segments if segments else 0,
+            accessibility=access_sum / segments if segments else 0,
+            weight=weight,
+            legs=_build_legs(path, modes, graph),
+        )
