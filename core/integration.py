@@ -94,10 +94,14 @@ class TransportIntegrationSystem:
         w_time: float = 1.0,
         w_cost: float = 0.5,
         w_transfer: float = 5.0,
+        w_comfort: float = 0.0,
+        w_accessibility: float = 0.0,
         beta: Optional[Dict[str, float]] = None,
         stop_ids: Optional[Iterable[str]] = None,
     ):
-        self.dijkstra = DijkstraRouteSearch(edges, w_time, w_cost, w_transfer, stop_ids=stop_ids)
+        self.dijkstra = DijkstraRouteSearch(
+            edges, w_time, w_cost, w_transfer, w_comfort, w_accessibility, stop_ids=stop_ids
+        )
         self.mnl = MultinomialLogitModel(beta)
 
     def get_recommendations(

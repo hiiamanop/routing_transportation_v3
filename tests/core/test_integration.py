@@ -4,7 +4,7 @@ from core.dijkstra import Edge, Route
 from core.integration import TransportIntegrationSystem
 
 
-def make_edge(from_stop, to_stop, mode, time_minutes, cost_rp=3000, distance_km=1.0, route="R"):
+def make_edge(from_stop, to_stop, mode, time_minutes, cost_rp=3000, distance_km=1.0, route="R", comfort_level=4.5, accessibility_level=4.5):
     return Edge(
         from_stop=from_stop,
         to_stop=to_stop,
@@ -13,8 +13,8 @@ def make_edge(from_stop, to_stop, mode, time_minutes, cost_rp=3000, distance_km=
         distance_km=distance_km,
         time_minutes=time_minutes,
         cost_rp=cost_rp,
-        comfort_level=4.5,
-        accessibility_level=4.5,
+        comfort_level=comfort_level,
+        accessibility_level=accessibility_level,
     )
 
 
@@ -186,3 +186,17 @@ def test_no_walk_params_produces_no_access_egress_legs():
 
     assert len(rec.legs) == 1
     assert rec.legs[0].mode == "LRT"
+
+
+def test_w_comfort_passed_through_to_dijkstra_search():
+    edges = [
+        make_edge("A", "B", "LRT", 5, cost_rp=1000, comfort_level=2.0),
+        make_edge("B", "D", "LRT", 5, cost_rp=1000, comfort_level=2.0),
+        make_edge("A", "C", "Angkot", 12, cost_rp=1000, comfort_level=5.0),
+        make_edge("C", "D", "Angkot", 12, cost_rp=1000, comfort_level=5.0),
+    ]
+    system = TransportIntegrationSystem(edges, w_comfort=2.0)
+
+    rec = system.get_recommendations("A", "D", k=1)[0]
+
+    assert rec.path == ["A", "C", "D"]
