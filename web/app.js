@@ -8,6 +8,14 @@ const INACTIVE_WEIGHT = 2;
 const INACTIVE_OPACITY = 0.35;
 const MIN_QUERY_LENGTH = 3;
 const SUGGEST_DEBOUNCE_MS = 400;
+const WEIGHT_PRESETS = {
+  tercepat: { w_time: 1.0, w_cost: 0.1, w_transfer: 0.1, w_comfort: 0, w_accessibility: 0 },
+  termurah: { w_time: 0.1, w_cost: 2.0, w_transfer: 0.5, w_comfort: 0, w_accessibility: 0 },
+  transfer_sedikit: { w_time: 1.0, w_cost: 0.5, w_transfer: 5.0, w_comfort: 0, w_accessibility: 0 },
+  seimbang: { w_time: 1.0, w_cost: 0.5, w_transfer: 1.0, w_comfort: 0, w_accessibility: 0 },
+  nyaman: { w_time: 0.5, w_cost: 0.2, w_transfer: 2.0, w_comfort: 0.4, w_accessibility: 0 },
+  difabel: { w_time: 0.5, w_cost: 0.2, w_transfer: 2.0, w_comfort: 0, w_accessibility: 0.4 },
+};
 
 function escapeHtml(text) {
   const div = document.createElement("div");
@@ -37,6 +45,7 @@ let destinationPoint = null;
 let routeLayers = [];
 let lastRecommendations = [];
 let suggestionRequestId = { origin: 0, destination: 0 };
+let activePreset = "seimbang";
 
 function showMessage(text) {
   const el = document.getElementById("message");
@@ -75,6 +84,21 @@ function resetTrip() {
   document.getElementById("destination-suggestions").classList.add("hidden");
   clearMessage();
   clearRoutes();
+}
+
+function setActivePreset(preset) {
+  activePreset = preset;
+  document.querySelectorAll(".preset-tab").forEach((tab) => {
+    const isActive = tab.dataset.preset === preset;
+    tab.classList.toggle("text-secondary", isActive);
+    tab.classList.toggle("border-b-2", isActive);
+    tab.classList.toggle("border-secondary", isActive);
+    tab.classList.toggle("bg-white/20", isActive);
+    tab.classList.toggle("text-on-surface-variant", !isActive);
+  });
+  if (originId && destinationId) {
+    searchRoute();
+  }
 }
 
 async function fetchSuggestions(query, targetField) {
@@ -293,7 +317,8 @@ async function searchRoute() {
   }
   clearRoutes();
 
-  let url = `${API_BASE}/recommendations?origin=${encodeURIComponent(originId)}&destination=${encodeURIComponent(destinationId)}&k=3`;
+  const weights = WEIGHT_PRESETS[activePreset];
+  let url = `${API_BASE}/recommendations?origin=${encodeURIComponent(originId)}&destination=${encodeURIComponent(destinationId)}&k=3&w_time=${weights.w_time}&w_cost=${weights.w_cost}&w_transfer=${weights.w_transfer}&w_comfort=${weights.w_comfort}&w_accessibility=${weights.w_accessibility}`;
   if (originPoint) {
     url += `&origin_lat=${originPoint.lat}&origin_lon=${originPoint.lon}`;
   }
@@ -338,5 +363,8 @@ document.getElementById("swap-stops").addEventListener("click", swapOriginDestin
 document.getElementById("reset-trip").addEventListener("click", resetTrip);
 document.getElementById("zoom-in").addEventListener("click", () => map.zoomIn());
 document.getElementById("zoom-out").addEventListener("click", () => map.zoomOut());
+document.querySelectorAll(".preset-tab").forEach((tab) => {
+  tab.addEventListener("click", () => setActivePreset(tab.dataset.preset));
+});
 
 loadStops();
