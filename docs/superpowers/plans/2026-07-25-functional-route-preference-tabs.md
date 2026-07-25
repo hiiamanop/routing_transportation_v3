@@ -14,7 +14,7 @@
 - Deliberate divergence from the original research prompt §3, which locks the weight function to exactly 3 parameters (`w_time`, `w_cost`, `w_transfer`). `w_comfort`/`w_accessibility` are new, real Dijkstra search inputs — must be documented in `docs/rule.md` as a deliberate decision, not silently added.
 - All new weight params (`w_comfort`, `w_accessibility`) default to `0.0` at every layer — zero comfort/accessibility weighting must leave the weight formula numerically identical to the pre-this-plan calculation (regression requirement, not just a nice-to-have).
 - No "reliability"/"keandalan" weight — no such data exists in this dataset; out of scope.
-- Weight presets (exact values, already verified against real data for Tercepat/Transfer Paling Sedikit):
+- Weight presets (exact values, verified against real data for all 6 — Tercepat/Transfer Paling Sedikit during design; Nyaman/Difabel revised 2026-07-25 after Task 1's implementation surfaced a route-quality bug in the original values, see Task 1's fix history):
 
 | Preset key | Label | w_time | w_cost | w_transfer | w_comfort | w_accessibility |
 |---|---|---|---|---|---|---|
@@ -22,8 +22,10 @@
 | `termurah` | Termurah | 0.1 | 2.0 | 0.5 | 0 | 0 |
 | `transfer_sedikit` | Transfer Paling Sedikit | 1.0 | 0.5 | 5.0 | 0 | 0 |
 | `seimbang` | Seimbang (default) | 1.0 | 0.5 | 1.0 | 0 | 0 |
-| `nyaman` | Paling Nyaman | 0.5 | 0.2 | 0.5 | 2.0 | 0 |
-| `difabel` | Ramah Difabel | 0.5 | 0.2 | 0.5 | 0 | 2.0 |
+| `nyaman` | Paling Nyaman | 0.5 | 0.2 | 2.0 | 0.4 | 0 |
+| `difabel` | Ramah Difabel | 0.5 | 0.2 | 2.0 | 0 | 0.4 |
+
+`w_transfer=2.0` and `w_comfort`/`w_accessibility=0.4` for the last two presets are deliberately chosen so `w_transfer > max_comfort_level(4.5) × w_comfort` (2.0 > 1.8) — this guarantees an extra transfer never pays for itself purely via the comfort/accessibility bonus (comfort/accessibility can only break ties between otherwise-similar routes, never justify collecting transfers). The original values (`w_transfer=0.5, w_comfort=2.0`) violated this and produced routes with dozens of unnecessary transfers on the real 402-stop network — confirmed both before and after the per-leg-charging fix (Task 1).
 
 ---
 
@@ -502,8 +504,8 @@ const WEIGHT_PRESETS = {
   termurah: { w_time: 0.1, w_cost: 2.0, w_transfer: 0.5, w_comfort: 0, w_accessibility: 0 },
   transfer_sedikit: { w_time: 1.0, w_cost: 0.5, w_transfer: 5.0, w_comfort: 0, w_accessibility: 0 },
   seimbang: { w_time: 1.0, w_cost: 0.5, w_transfer: 1.0, w_comfort: 0, w_accessibility: 0 },
-  nyaman: { w_time: 0.5, w_cost: 0.2, w_transfer: 0.5, w_comfort: 2.0, w_accessibility: 0 },
-  difabel: { w_time: 0.5, w_cost: 0.2, w_transfer: 0.5, w_comfort: 0, w_accessibility: 2.0 },
+  nyaman: { w_time: 0.5, w_cost: 0.2, w_transfer: 2.0, w_comfort: 0.4, w_accessibility: 0 },
+  difabel: { w_time: 0.5, w_cost: 0.2, w_transfer: 2.0, w_comfort: 0, w_accessibility: 0.4 },
 };
 ```
 
