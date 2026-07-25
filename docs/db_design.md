@@ -53,7 +53,7 @@ Append-only log, one row per API request.
 | `origin_stop_id` | FK → `stops.id` | |
 | `destination_stop_id` | FK → `stops.id` | |
 | `k` | int | requested number of alternatives |
-| `weights` | json | `{w_time, w_cost, w_transfer, w_comfort, w_accessibility}` used for this request |
+| `weights` | json | `{w_time, w_cost, w_transfer}` used for this request — `w_comfort`/`w_accessibility` are accepted by `/recommendations` but not yet logged here (see `api/main.py` TODO above the `_persist_history` call) |
 | `response` | json | full list of `Recommendation` objects returned (see `API_contract.md`) |
 | `requested_at` | timestamptz default now() | |
 

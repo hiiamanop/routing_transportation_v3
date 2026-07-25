@@ -1,7 +1,13 @@
 # Design: Functional Route Preference Tabs (Weight Presets)
 
 **Date**: 2026-07-25
-**Status**: Approved
+**Status**: Approved (implementation note below — two points were revised during Task 1's execution; this doc has been updated to match the final shipped state, see `docs/rule.md` §5 for the full investigation trail)
+
+**Implementation note (2026-07-25):** two details in this design changed after Task 1 surfaced a real problem via a live sanity check against the full 402-stop dataset (not caught by the small test fixtures used during design):
+1. Comfort/accessibility are charged once per **leg** (matching `cost_rp`), not per-edge as originally designed — per-edge charging created an unbounded incentive to add hops (a real query returned a 106-hop route).
+2. The "Paling Nyaman"/"Ramah Difabel" preset values below are the **revised** ones (`w_transfer=2.0, w_comfort/w_accessibility=0.4`), not the originally-designed `w_transfer=0.5, w_comfort/w_accessibility=2.0` — the original values let an extra transfer "pay for itself" via the comfort bonus even under per-leg charging. Revised so `w_transfer > max_comfort_level(4.5) × w_comfort`, guaranteeing a transfer can never be bought by comfort alone.
+
+This doc's table and prose below reflect the corrected, shipped state.
 
 ## Purpose
 
@@ -29,8 +35,8 @@ The GUI already has 4 tab slots ("Tercepat" / "Scenic" / "Eco-friendly" / "Acces
 | Termurah | 0.1 | 2.0 | 0.5 | 0 | 0 |
 | Transfer Paling Sedikit | 1.0 | 0.5 | 5.0 | 0 | 0 |
 | Seimbang (default) | 1.0 | 0.5 | 1.0 | 0 | 0 |
-| Paling Nyaman | 0.5 | 0.2 | 0.5 | 2.0 | 0 |
-| Ramah Difabel | 0.5 | 0.2 | 0.5 | 0 | 2.0 |
+| Paling Nyaman | 0.5 | 0.2 | 2.0 | 0.4 | 0 |
+| Ramah Difabel | 0.5 | 0.2 | 2.0 | 0 | 0.4 |
 
 ## Architecture
 
@@ -38,9 +44,10 @@ The GUI already has 4 tab slots ("Tercepat" / "Scenic" / "Eco-friendly" / "Acces
 core/dijkstra.py     calculate_weight() gains comfort_level, accessibility_level,
                       w_comfort, w_accessibility params — subtracted from the
                       weight (higher comfort/accessibility -> lower weight ->
-                      more attractive edge), applied per-edge (every hop, not
-                      once-per-leg like cost, since comfort/accessibility are
-                      experienced continuously). DijkstraRouteSearch.__init__
+                      more attractive edge), applied once per leg (matching
+                      cost — see Implementation note above; per-edge was tried
+                      first and produced unbounded, pathological routes).
+                      DijkstraRouteSearch.__init__
                       gains w_comfort/w_accessibility (default 0 each,
                       preserving current behavior); _search's edge-relaxation
                       loop passes edge.comfort_level/edge.accessibility_level
@@ -110,7 +117,7 @@ def calculate_weight(
 
 `DijkstraRouteSearch.__init__` gains `w_comfort: float = 0, w_accessibility: float = 0`, stored as `self.w_comfort`/`self.w_accessibility`.
 
-In `_search`'s edge-relaxation loop, the `calculate_weight(...)` call passes `edge.comfort_level, edge.accessibility_level` (every edge, unconditional — unlike `added_cost`, which is leg-boundary-gated) and `self.w_comfort, self.w_accessibility`.
+In `_search`'s edge-relaxation loop, the `calculate_weight(...)` call passes `added_comfort`/`added_accessibility` — leg-boundary-gated by the same `is_new_leg` check as `added_cost` (see Implementation note above) — and `self.w_comfort, self.w_accessibility`. `_search` was also rewritten from Dijkstra to Bellman-Ford during Task 1, since negative edge weights (from the comfort/accessibility bonus) break the correctness of the original visited-set Dijkstra — full detail in `docs/rule.md` §5.
 
 ### `core/integration.py`
 
@@ -132,8 +139,8 @@ const WEIGHT_PRESETS = {
   termurah: { w_time: 0.1, w_cost: 2.0, w_transfer: 0.5, w_comfort: 0, w_accessibility: 0 },
   transfer_sedikit: { w_time: 1.0, w_cost: 0.5, w_transfer: 5.0, w_comfort: 0, w_accessibility: 0 },
   seimbang: { w_time: 1.0, w_cost: 0.5, w_transfer: 1.0, w_comfort: 0, w_accessibility: 0 },
-  nyaman: { w_time: 0.5, w_cost: 0.2, w_transfer: 0.5, w_comfort: 2.0, w_accessibility: 0 },
-  difabel: { w_time: 0.5, w_cost: 0.2, w_transfer: 0.5, w_comfort: 0, w_accessibility: 2.0 },
+  nyaman: { w_time: 0.5, w_cost: 0.2, w_transfer: 2.0, w_comfort: 0.4, w_accessibility: 0 },
+  difabel: { w_time: 0.5, w_cost: 0.2, w_transfer: 2.0, w_comfort: 0, w_accessibility: 0.4 },
 };
 ```
 
