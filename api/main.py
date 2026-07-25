@@ -244,6 +244,8 @@ def get_recommendations(
     w_time: float = 1.0,
     w_cost: float = 0.5,
     w_transfer: float = 5.0,
+    w_comfort: float = 0.0,
+    w_accessibility: float = 0.0,
     origin_lat: Optional[float] = None,
     origin_lon: Optional[float] = None,
     destination_lat: Optional[float] = None,
@@ -271,7 +273,8 @@ def get_recommendations(
 
     edges: list[Edge] = request.app.state.edges
     system = TransportIntegrationSystem(
-        edges, w_time=w_time, w_cost=w_cost, w_transfer=w_transfer, stop_ids=stop_by_id.keys()
+        edges, w_time=w_time, w_cost=w_cost, w_transfer=w_transfer,
+        w_comfort=w_comfort, w_accessibility=w_accessibility, stop_ids=stop_by_id.keys()
     )
     recommendations = system.get_recommendations(
         origin, destination, k=k,
@@ -309,6 +312,8 @@ def get_recommendations(
             "recommendations": [],
         }
 
+    # TODO(known gap, not in scope for this change): _persist_history only
+    # logs w_time/w_cost/w_transfer, not the newer w_comfort/w_accessibility.
     try:
         _persist_history(request.app.state, origin, destination, k, w_time, w_cost, w_transfer, body)
     except Exception:

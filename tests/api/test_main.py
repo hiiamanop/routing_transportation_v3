@@ -90,6 +90,20 @@ def test_recommendations_includes_legs(client, monkeypatch):
     ]
 
 
+def test_recommendations_accepts_comfort_accessibility_weights(client):
+    test_client, _ = client
+    response = test_client.get(
+        "/recommendations",
+        params={
+            "origin": "Feeder_Koridor_1_1", "destination": "Feeder_Koridor_1_2", "k": 1,
+            "w_comfort": 2.0, "w_accessibility": 1.5,
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "success"
+
+
 def test_recommendations_no_route_returns_200_with_error_status(client):
     test_client, _ = client
     response = test_client.get(
