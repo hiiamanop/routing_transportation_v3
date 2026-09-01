@@ -19,6 +19,12 @@ ROUTE_PREFIX_TO_MODE = {
 TRANSFER_RADIUS_METERS = 400
 WALKING_SPEED_KMH = 5.0
 
+# access/egress edge generation (docs/rule.md §4) — larger than
+# TRANSFER_RADIUS_METERS because a trip's real start/end point tolerates more
+# walking than a random mid-trip transfer.
+# ponytail: flat radius, calibrate per-area if 800m proves unrealistic somewhere
+ACCESS_EGRESS_RADIUS_METERS = 800
+
 # Kendaraan Pribadi (private car) MNL alternative — not in the transit
 # network at all. Speed is a PoC assumption (user-approved: 25 km/h).
 # Cost estimated via GoRide (ride-hailing) Zona I tariff — lower bound of

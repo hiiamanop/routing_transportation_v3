@@ -152,6 +152,38 @@ def _stop_sequence(stop_id: str) -> int:
     return int(stop_id.rsplit("_", 1)[1])
 
 
+def add_missing_reverse_edges(raw_edges: List[dict]) -> List[dict]:
+    """The source dataset only records a "pulang" (return) direction for
+    Feeder Koridor 5 and LRT Sumsel — every other corridor is a single
+    one-way chain (stop 1 -> stop N) with no way back. Real angkot/BRT
+    corridors run both ways on the same road, so for any route with zero
+    reciprocal edges, mirror every edge to synthesize the return trip.
+    Reverse edges get no traffic-time match in build_transit_edges (the
+    traffic CSVs are one-way too), so they fall back to that route's
+    average pace-per-km — the same fallback already used for Koridor 5's
+    real reverse edges that traffic didn't cover."""
+    by_route: Dict[str, List[dict]] = defaultdict(list)
+    for edge in raw_edges:
+        by_route[edge["route"]].append(edge)
+
+    reverse_edges: List[dict] = []
+    for route_edges in by_route.values():
+        pairs = {(e["from_stop_id"], e["to_stop_id"]) for e in route_edges}
+        if any((b, a) in pairs for a, b in pairs):
+            continue  # already bidirectional in the source data
+        for edge in route_edges:
+            reverse_edges.append(
+                {
+                    "from_stop_id": edge["to_stop_id"],
+                    "to_stop_id": edge["from_stop_id"],
+                    "route": edge["route"],
+                    "distance_km": edge["distance_km"],
+                }
+            )
+
+    return raw_edges + reverse_edges
+
+
 def build_transit_edges(
     raw_edges: List[dict],
     traffic_times: Dict[Tuple[str, int, int], float],
@@ -194,6 +226,7 @@ def build_transit_edges(
 def build() -> Tuple[List[Stop], List[Edge]]:
     """Full pipeline: dataset/ -> (stops, edges) ready for DijkstraRouteSearch."""
     stops, raw_edges = load_network_json(NETWORK_JSON)
+    raw_edges = add_missing_reverse_edges(raw_edges)
     traffic_times = load_traffic_times(TRAFFIC_CSVS)
     route_pace = route_average_pace_min_per_km(TRAFFIC_CSVS)
 

@@ -4,7 +4,7 @@ import logging
 import os
 from contextlib import asynccontextmanager
 from functools import lru_cache
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from core.constants import WALKING_SPEED_KMH
+from core.constants import ACCESS_EGRESS_RADIUS_METERS, MODE_ATTRIBUTES, WALKING_SPEED_KMH
 from core.dijkstra import Edge
 from core.integration import TransportIntegrationSystem
 from core.models import Stop
@@ -122,6 +122,50 @@ def _enrich_leg(leg, stop_by_id, origin_point, destination_point) -> dict:
 def _nearest_stop(lat: float, lon: float, stops: List[Stop]) -> Stop:
     """Return the stop with the smallest haversine distance to (lat, lon)."""
     return min(stops, key=lambda stop: haversine_km(lat, lon, stop.lat, stop.lon))
+
+
+def _access_egress_edges(
+    point_lat: float,
+    point_lon: float,
+    stop_by_id: Dict[str, Stop],
+    resolved_stop_id: str,
+    node_id: str,
+    is_access: bool,
+    radius_km: float = ACCESS_EGRESS_RADIUS_METERS / 1000,
+) -> List[Edge]:
+    """Walking edges between a synthetic node ("origin"/"destination") and
+    every real stop within radius_km — not just the single globally-nearest
+    one — so Dijkstra can trade off riding further vs. alighting early and
+    walking the rest (docs/rule.md §4). Always includes resolved_stop_id
+    even if it falls outside radius_km, so a request never has fewer
+    candidates than the old single-nearest-stop behavior."""
+    attrs = MODE_ATTRIBUTES["Walking"]
+    candidates = {
+        stop_id: stop
+        for stop_id, stop in stop_by_id.items()
+        if haversine_km(point_lat, point_lon, stop.lat, stop.lon) <= radius_km
+    }
+    candidates.setdefault(resolved_stop_id, stop_by_id[resolved_stop_id])
+
+    edges = []
+    for stop in candidates.values():
+        distance_km = haversine_km(point_lat, point_lon, stop.lat, stop.lon)
+        time_minutes = distance_km / WALKING_SPEED_KMH * 60
+        from_stop, to_stop = (node_id, stop.stop_id) if is_access else (stop.stop_id, node_id)
+        edges.append(
+            Edge(
+                from_stop=from_stop,
+                to_stop=to_stop,
+                mode="Walking",
+                route="Access" if is_access else "Egress",
+                distance_km=distance_km,
+                time_minutes=time_minutes,
+                cost_rp=attrs["cost_rp"],
+                comfort_level=attrs["comfort_level"],
+                accessibility_level=attrs["accessibility_level"],
+            )
+        )
+    return edges
 
 
 @asynccontextmanager
@@ -241,9 +285,9 @@ def get_recommendations(
     origin: str,
     destination: str,
     k: int = 3,
-    w_time: float = 1.0,
+    w_time: float = 1.5,
     w_cost: float = 0.5,
-    w_transfer: float = 5.0,
+    w_transfer: float = 1.0,
     w_comfort: float = 0.0,
     w_accessibility: float = 0.0,
     origin_lat: Optional[float] = None,
@@ -257,32 +301,31 @@ def get_recommendations(
     if destination not in stop_by_id:
         raise HTTPException(status_code=400, detail=f"Unknown stop_id: {destination!r}")
 
-    origin_walk_distance_km = origin_walk_time_minutes = 0.0
+    edges: List[Edge] = list(request.app.state.edges)
+
+    search_origin = origin
     if origin_lat is not None and origin_lon is not None:
-        origin_stop = stop_by_id[origin]
-        origin_walk_distance_km = haversine_km(origin_lat, origin_lon, origin_stop.lat, origin_stop.lon)
-        origin_walk_time_minutes = origin_walk_distance_km / WALKING_SPEED_KMH * 60
+        search_origin = "origin"
+        edges += _access_egress_edges(origin_lat, origin_lon, stop_by_id, origin, "origin", is_access=True)
 
-    destination_walk_distance_km = destination_walk_time_minutes = 0.0
+    search_destination = destination
     if destination_lat is not None and destination_lon is not None:
-        destination_stop = stop_by_id[destination]
-        destination_walk_distance_km = haversine_km(
-            destination_lat, destination_lon, destination_stop.lat, destination_stop.lon
+        search_destination = "destination"
+        edges += _access_egress_edges(
+            destination_lat, destination_lon, stop_by_id, destination, "destination", is_access=False
         )
-        destination_walk_time_minutes = destination_walk_distance_km / WALKING_SPEED_KMH * 60
 
-    edges: list[Edge] = request.app.state.edges
     system = TransportIntegrationSystem(
         edges, w_time=w_time, w_cost=w_cost, w_transfer=w_transfer,
         w_comfort=w_comfort, w_accessibility=w_accessibility, stop_ids=stop_by_id.keys()
     )
-    recommendations = system.get_recommendations(
-        origin, destination, k=k,
-        origin_walk_distance_km=origin_walk_distance_km,
-        origin_walk_time_minutes=origin_walk_time_minutes,
-        destination_walk_distance_km=destination_walk_distance_km,
-        destination_walk_time_minutes=destination_walk_time_minutes,
-    )
+    recommendations = system.get_recommendations(search_origin, search_destination, k=k)
+    for rec in recommendations:
+        # search_origin/search_destination may be the synthetic "origin"/
+        # "destination" node ids — the API always reports the real requested
+        # stop_ids back to the client, not the internal search node.
+        rec.origin = origin
+        rec.destination = destination
 
     origin_point = (origin_lat, origin_lon) if origin_lat is not None and origin_lon is not None else None
     destination_point = (

@@ -55,19 +55,21 @@ def calculate_weight(
     transfers: int,
     comfort_level: float = 0,
     accessibility_level: float = 0,
-    w_time: float = 1.0,
+    w_time: float = 1.5,
     w_cost: float = 0.5,
-    w_transfer: float = 5.0,
+    w_transfer: float = 1.0,
     w_comfort: float = 0.0,
     w_accessibility: float = 0.0,
 ) -> float:
-    """Dijkstra weight: time (hours) + cost (thousands of Rp) + transfer
-    penalty - comfort/accessibility bonus. Higher comfort/accessibility
-    lowers weight (more attractive edge) — see docs/rule.md §5 for why
-    this deliberately adds two dimensions beyond the original 3-parameter
-    weight spec."""
+    """Dijkstra weight: time (hours) + cost (thousands of average-fare
+    units, cost_rp/4000) + transfer penalty - comfort/accessibility bonus.
+    Higher comfort/accessibility lowers weight (more attractive edge) —
+    see docs/rule.md §5 for why this deliberately adds two dimensions
+    beyond the original 3-parameter weight spec, and §3 for why the cost
+    divisor is 4000 (avg single-leg fare) and w_time/w_transfer defaults
+    were retuned from 1.0/5.0 (2026-07-27 decision, see §3)."""
     time_norm = time_minutes / 60
-    cost_norm = cost_rp / 1000
+    cost_norm = cost_rp / 4000
     return (
         time_norm * w_time
         + cost_norm * w_cost
@@ -123,9 +125,9 @@ class DijkstraRouteSearch:
     def __init__(
         self,
         edges: List[Edge],
-        w_time: float = 1.0,
+        w_time: float = 1.5,
         w_cost: float = 0.5,
-        w_transfer: float = 5.0,
+        w_transfer: float = 1.0,
         w_comfort: float = 0.0,
         w_accessibility: float = 0.0,
         stop_ids: Optional[Iterable[str]] = None,

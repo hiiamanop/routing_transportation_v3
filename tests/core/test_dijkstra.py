@@ -116,12 +116,15 @@ def test_unknown_destination_raises_value_error():
 
 
 def test_weight_matches_manual_calculation():
-    """Prompt appendix Example 1: Alid -> Ampera -> Kertapati. Cost is now
+    """Prompt appendix Example 1: Alid -> Ampera -> Kertapati. Cost is
     charged once per leg (flat fare), not once per hop — see docs/rule.md
     §3 for why this deliberately diverges from the appendix's per-hop
     total of Rp6000. Both edges here are one continuous LRT leg, so the
-    flat fare (Rp3000) applies once: time_norm=18/60=0.3*1.0=0.3,
-    cost_norm=3000/1000=3.0*0.5=1.5, weight=0.3+1.5=1.8."""
+    flat fare (Rp3000) applies once: time_norm=18/60=0.3*1.5=0.45,
+    cost_norm=3000/4000=0.75*0.5=0.375, weight=0.45+0.375=0.825 (default
+    w_time=1.5/w_transfer=1.0 and cost divisor 4000 — retuned 2026-07-27,
+    docs/rule.md §3, so the 6 GUI weight presets actually diverge from
+    each other instead of all converging on the same route)."""
     edges = [
         make_edge("Alid", "Ampera", "LRT", 8, cost_rp=3000),
         make_edge("Ampera", "Kertapati", "LRT", 10, cost_rp=3000),
@@ -130,7 +133,7 @@ def test_weight_matches_manual_calculation():
 
     route = search.find_shortest_path("Alid", "Kertapati")
 
-    assert route.weight == pytest.approx(1.80, abs=0.01)
+    assert route.weight == pytest.approx(0.825, abs=0.001)
 
 
 def test_prefers_lower_weight_over_fewer_hops():
@@ -246,10 +249,11 @@ def test_calculate_weight_zero_comfort_accessibility_matches_original_formula():
     """Regression guard: default comfort_level/accessibility_level/w_comfort/
     w_accessibility must leave the formula identical to the pre-existing
     time+cost+transfer-only calculation — same figure as
-    test_weight_matches_manual_calculation."""
-    weight = calculate_weight(18, 3000, 0, w_time=1.0, w_cost=0.5, w_transfer=5.0)
+    test_weight_matches_manual_calculation. Relies on calculate_weight's
+    own defaults rather than hardcoding them again here."""
+    weight = calculate_weight(18, 3000, 0)
 
-    assert weight == pytest.approx(1.80, abs=0.01)
+    assert weight == pytest.approx(0.825, abs=0.001)
 
 
 def test_prefers_higher_comfort_path_when_w_comfort_set():

@@ -1,7 +1,12 @@
 import pytest
+from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from db.models import RecommendationHistoryModel
+from api.main import _access_egress_edges
+from core.dijkstra import Edge
+from core.models import Stop
+from data.seed import seed
+from db.models import Base, RecommendationHistoryModel
 
 
 @pytest.fixture(autouse=True)
@@ -190,3 +195,89 @@ def test_recommendations_with_destination_point_adds_egress_leg(client):
     assert legs[-1]["mode"] == "Walking"
     assert legs[-1]["route"] == "Egress"
     assert legs[-1]["to_stop"] == "destination"
+
+
+def test_access_egress_edges_includes_all_stops_within_radius():
+    stop_by_id = {
+        "Near": Stop(stop_id="Near", name="Near", lat=-2.900, lon=104.700, mode="Angkot", route="Feeder Koridor 1"),
+        "AlsoNear": Stop(
+            stop_id="AlsoNear", name="AlsoNear", lat=-2.9005, lon=104.7005, mode="Angkot", route="Feeder Koridor 2"
+        ),
+        "Far": Stop(stop_id="Far", name="Far", lat=-3.5, lon=105.5, mode="LRT", route="LRT Sumsel"),
+    }
+
+    edges = _access_egress_edges(-2.900, 104.700, stop_by_id, "Near", "origin", is_access=True, radius_km=0.5)
+
+    to_stops = {e.to_stop for e in edges}
+    assert to_stops == {"Near", "AlsoNear"}
+
+
+def test_access_egress_edges_always_includes_resolved_stop_even_outside_radius():
+    stop_by_id = {"Far": Stop(stop_id="Far", name="Far", lat=-3.5, lon=105.5, mode="LRT", route="LRT Sumsel")}
+
+    edges = _access_egress_edges(-2.900, 104.700, stop_by_id, "Far", "origin", is_access=True, radius_km=0.5)
+
+    assert len(edges) == 1
+    assert edges[0].to_stop == "Far"
+
+
+def test_access_egress_edges_egress_direction_points_into_synthetic_node():
+    stop_by_id = {
+        "Near": Stop(stop_id="Near", name="Near", lat=-2.900, lon=104.700, mode="Angkot", route="Feeder Koridor 1")
+    }
+
+    edges = _access_egress_edges(-2.900, 104.700, stop_by_id, "Near", "destination", is_access=False, radius_km=0.5)
+
+    assert edges[0].from_stop == "Near"
+    assert edges[0].to_stop == "destination"
+
+
+def test_recommendations_alights_early_and_walks_instead_of_riding_to_resolved_stop(tmp_path, monkeypatch):
+    """Regression test for the reported bug: destination is a short walk from
+    an intermediate stop on the corridor being ridden, but the resolved
+    `destination` stop_id is at the far end of that corridor. With only a
+    single fixed egress leg, the old behavior rides the whole corridor then
+    walks a long way back. With multi-candidate egress edges, Dijkstra should
+    get off at the intermediate stop instead."""
+    db_path = tmp_path / "test.db"
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{db_path}")
+    engine = create_engine(f"sqlite:///{db_path}")
+    Base.metadata.create_all(engine)
+
+    stops = [
+        Stop(stop_id="A1", name="A1", lat=-2.900, lon=104.700, mode="Angkot", route="Feeder Koridor 1"),
+        Stop(stop_id="A2", name="A2", lat=-2.910, lon=104.700, mode="Angkot", route="Feeder Koridor 1"),
+        Stop(stop_id="A3", name="A3", lat=-2.920, lon=104.700, mode="Angkot", route="Feeder Koridor 1"),
+        Stop(stop_id="A4", name="A4", lat=-2.930, lon=104.700, mode="Angkot", route="Feeder Koridor 1"),
+    ]
+    hops = [("A1", "A2"), ("A2", "A3"), ("A3", "A4")]
+    edges = [
+        Edge(
+            from_stop=a, to_stop=b, mode="Angkot", route="Feeder Koridor 1",
+            distance_km=1.112, time_minutes=10.0, cost_rp=5000, comfort_level=2.5, accessibility_level=2.8,
+        )
+        for a, b in hops
+    ]
+    with Session(engine) as session:
+        seed(session, stops, edges)
+
+    import api.main
+    monkeypatch.setattr(api.main, "_osrm_geometry", lambda *args, **kwargs: None)
+
+    from fastapi.testclient import TestClient
+    from api.main import app
+
+    with TestClient(app) as test_client:
+        response = test_client.get(
+            "/recommendations",
+            params={
+                "origin": "A1", "destination": "A4", "k": 1,
+                # ~55m south of A2, ~2.2km from A4
+                "destination_lat": -2.9105, "destination_lon": 104.700,
+            },
+        )
+
+    assert response.status_code == 200
+    rec = response.json()["recommendations"][0]
+    assert rec["legs"][-2]["to_stop"] == "A2"  # alighted at A2, not A4
+    assert rec["total_time"] < 20  # A1->A2 ride (10min) + short walk, not the 30min+ ride-to-A4 detour

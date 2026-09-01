@@ -116,17 +116,17 @@ Core endpoint — wraps `TransportIntegrationSystem.get_recommendations()`.
 | `origin` | string | yes | — | must be a valid `stop_id` |
 | `destination` | string | yes | — | must be a valid `stop_id` |
 | `k` | int | no | 3 | number of alternative routes |
-| `w_time` | float | no | 1.0 | Dijkstra weight — time |
+| `w_time` | float | no | 1.5 | Dijkstra weight — time |
 | `w_cost` | float | no | 0.5 | Dijkstra weight — cost |
-| `w_transfer` | float | no | 5.0 | Dijkstra weight — transfer penalty |
+| `w_transfer` | float | no | 1.0 | Dijkstra weight — transfer penalty |
 | `w_comfort` | float | no | 0.0 | Dijkstra weight — comfort bonus (subtracted from weight; higher `comfort_level` edges become more attractive) |
 | `w_accessibility` | float | no | 0.0 | Dijkstra weight — accessibility bonus (subtracted from weight; higher `accessibility_level` edges become more attractive) |
-| `origin_lat` | float | no | — | real picked origin coordinate (from a `/geocode/suggest` pick); with `origin_lon`, adds a Walking access leg from this point to the `origin` stop |
+| `origin_lat` | float | no | — | real picked origin coordinate (from a `/geocode/suggest` pick); with `origin_lon`, adds Walking access edges from this point to every stop within `ACCESS_EGRESS_RADIUS_METERS`, so Dijkstra can choose the best boarding stop rather than always the single nearest one |
 | `origin_lon` | float | no | — | see `origin_lat` |
-| `destination_lat` | float | no | — | real picked destination coordinate; with `destination_lon`, adds a Walking egress leg from the `destination` stop to this point |
+| `destination_lat` | float | no | — | real picked destination coordinate; with `destination_lon`, adds Walking egress edges from every nearby stop to this point (same multi-candidate mechanism as `origin_lat`) |
 | `destination_lon` | float | no | — | see `destination_lat` |
 
-Customizable weights map to 6 GUI-facing presets (Tercepat, Termurah, Transfer Paling Sedikit, Seimbang, Paling Nyaman, Ramah Difabel — see `web/app.js`'s `WEIGHT_PRESETS`), extending beyond prompt §3's original "time-conscious / budget-conscious / accessibility-focused" 3-parameter concept with two additional first-class dimensions (`w_comfort`/`w_accessibility`) — see `docs/rule.md` §5 for why.
+Customizable weights map to 6 GUI-facing presets (Tercepat, Termurah, Transfer Paling Sedikit, Seimbang, Paling Nyaman, Ramah Difabel — see `web/app.js`'s `WEIGHT_PRESETS`), extending beyond prompt §3's original "time-conscious / budget-conscious / accessibility-focused" 3-parameter concept with two additional first-class dimensions (`w_comfort`/`w_accessibility`) — see `docs/rule.md` §5 for why. Defaults and the cost-normalization divisor were retuned 2026-07-27 (`docs/rule.md` §3) so the 6 presets actually diverge from each other instead of converging on the same route.
 
 **200 — success** (route(s) found)
 ```json

@@ -4,6 +4,7 @@ import pytest
 
 from core.models import Stop
 from data.graph_builder import (
+    add_missing_reverse_edges,
     build_transfer_edges,
     haversine_km,
     load_network_json,
@@ -150,6 +151,31 @@ def test_parse_lrt_schedule_duration_averages_both_directions(tmp_path):
 
     # (48 + 49) / 2 = 48.5
     assert duration == pytest.approx(48.5)
+
+
+def test_add_missing_reverse_edges_mirrors_one_way_route():
+    raw_edges = [
+        {"from_stop_id": "Feeder_Koridor_1_1", "to_stop_id": "Feeder_Koridor_1_2", "route": "Feeder Koridor 1", "distance_km": 0.5},
+        {"from_stop_id": "Feeder_Koridor_1_2", "to_stop_id": "Feeder_Koridor_1_3", "route": "Feeder Koridor 1", "distance_km": 0.7},
+    ]
+
+    result = add_missing_reverse_edges(raw_edges)
+
+    pairs = {(e["from_stop_id"], e["to_stop_id"]) for e in result}
+    assert len(result) == 4
+    assert ("Feeder_Koridor_1_2", "Feeder_Koridor_1_1") in pairs
+    assert ("Feeder_Koridor_1_3", "Feeder_Koridor_1_2") in pairs
+
+
+def test_add_missing_reverse_edges_leaves_already_bidirectional_route_untouched():
+    raw_edges = [
+        {"from_stop_id": "Feeder_Koridor_5_1", "to_stop_id": "Feeder_Koridor_5_2", "route": "Feeder Koridor 5", "distance_km": 0.5},
+        {"from_stop_id": "Feeder_Koridor_5_2", "to_stop_id": "Feeder_Koridor_5_1", "route": "Feeder Koridor 5", "distance_km": 0.5},
+    ]
+
+    result = add_missing_reverse_edges(raw_edges)
+
+    assert result == raw_edges
 
 
 def test_transfer_edges_not_generated_within_same_route():

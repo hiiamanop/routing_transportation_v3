@@ -26,7 +26,7 @@ One row per node (402 rows from dataset + none added — transfer edges connect 
 | `lon` | double precision | |
 
 ### `edges`
-Transit edges from dataset (423 rows, `network_data_correct_bidirectional.json`) + generated transfer edges.
+Transit edges from dataset (423 rows in `network_data_correct_bidirectional.json`, expanded to 782 by `data/graph_builder.py::add_missing_reverse_edges` — see `rule.md` §1) + generated transfer edges.
 
 | Column | Type | Notes |
 |---|---|---|

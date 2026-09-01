@@ -12,7 +12,7 @@
   - [x] Gabungkan jadi `Edge` objects lengkap (`time_minutes`, `cost_rp`, `comfort_level`, `accessibility_level`, `mode`).
   - [x] Generate transfer edges (haversine ≤ 400m, lintas route berbeda) — `rule.md` §4.
   - [x] Unit test: fixture kecil (mis. 4 stop sintetis dari 2 corridor) memverifikasi transfer edge muncul benar & tidak muncul kalau > radius.
-  - [x] Smoke-test terhadap dataset riil: 402 stop, 1157 edge (423 transit + 734 transfer), build() < 1 detik.
+  - [x] Smoke-test terhadap dataset riil: 402 stop, 1516 edge (782 transit termasuk edge balik dari `add_missing_reverse_edges` + 734 transfer), build() < 1 detik.
 
 ## 2. Database Layer
 

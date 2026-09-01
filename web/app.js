@@ -9,12 +9,12 @@ const INACTIVE_OPACITY = 0.35;
 const MIN_QUERY_LENGTH = 3;
 const SUGGEST_DEBOUNCE_MS = 400;
 const WEIGHT_PRESETS = {
-  tercepat: { w_time: 1.0, w_cost: 0.1, w_transfer: 0.1, w_comfort: 0, w_accessibility: 0 },
-  termurah: { w_time: 0.1, w_cost: 2.0, w_transfer: 0.5, w_comfort: 0, w_accessibility: 0 },
-  transfer_sedikit: { w_time: 1.0, w_cost: 0.5, w_transfer: 5.0, w_comfort: 0, w_accessibility: 0 },
-  seimbang: { w_time: 1.0, w_cost: 0.5, w_transfer: 1.0, w_comfort: 0, w_accessibility: 0 },
-  nyaman: { w_time: 0.5, w_cost: 0.2, w_transfer: 2.0, w_comfort: 0.4, w_accessibility: 0 },
-  difabel: { w_time: 0.5, w_cost: 0.2, w_transfer: 2.0, w_comfort: 0, w_accessibility: 0.4 },
+  tercepat: { w_time: 4.0, w_cost: 0.1, w_transfer: 0.2, w_comfort: 0, w_accessibility: 0 },
+  termurah: { w_time: 0.1, w_cost: 3.0, w_transfer: 0.2, w_comfort: 0, w_accessibility: 0 },
+  transfer_sedikit: { w_time: 0.5, w_cost: 0.3, w_transfer: 6.0, w_comfort: 0, w_accessibility: 0 },
+  seimbang: { w_time: 1.5, w_cost: 0.5, w_transfer: 1.0, w_comfort: 0, w_accessibility: 0 },
+  nyaman: { w_time: 0.8, w_cost: 0.3, w_transfer: 2.0, w_comfort: 0.4, w_accessibility: 0 },
+  difabel: { w_time: 0.8, w_cost: 0.3, w_transfer: 2.0, w_comfort: 0, w_accessibility: 0.4 },
 };
 
 function escapeHtml(text) {
